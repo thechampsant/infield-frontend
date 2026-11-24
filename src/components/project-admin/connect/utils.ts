@@ -46,11 +46,15 @@ export function getInitialsColor(userId: string): string {
 
 export interface UnseenUserRow {
   id: string;
+  backendId?: string;
+  employeeCode?: string;
+  employeeId?: string;
   name: string;
   role?: string;
   desig?: string;
   location?: string;
   store?: string;
+  reportingManager?: string;
   phone?: string;
   email?: string;
   hasDemoPhone?: boolean;
@@ -77,7 +81,7 @@ export function calculateReachPercentage(seenCount: number, totalUsers: number):
 
 /**
  * Export unseen users to CSV, downloading to the admin's machine.
- * Follows the API Guide structure: Employee Code, Full Name, Phone Number, Email, Designation, Store.
+ * Export the unseen list with employee, role, store, and reporting manager details.
  */
 export function exportUnseenUsersToCsv(
   post: WallPost,
@@ -89,16 +93,18 @@ export function exportUnseenUsersToCsv(
     "Phone Number",
     "Email",
     "Designation",
-    "Store / Location",
+    "Store",
+    "Reporting Manager",
   ];
 
   const rows = unseenUsers.map((u) => [
-    `"${(u.id || "").replace(/"/g, '""')}"`,
+    `"${(u.employeeCode || u.employeeId || (u.id !== u.backendId ? u.id : "") || "").replace(/"/g, '""')}"`,
     `"${(u.name || "").replace(/"/g, '""')}"`,
     `"${(u.phone || "").replace(/"/g, '""')}"`,
     `"${(u.email || "").replace(/"/g, '""')}"`,
     `"${(u.desig || u.role || "").replace(/"/g, '""')}"`,
     `"${(u.store || u.location || "").replace(/"/g, '""')}"`,
+    `"${(u.reportingManager || "").replace(/"/g, '""')}"`,
   ]);
 
   const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");

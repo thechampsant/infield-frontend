@@ -10,8 +10,9 @@ import type { WallImageMetadata, WallPost, WallVideoMetadata } from "../types";
 import { WallTab } from "./wall-tab";
 import { ConnectStatusBanner } from "../connect-status-banner";
 import { projectAdminBase } from "@/lib/nav/nav";
-import type { UnseenUserRow } from "../utils";
+import { exportUnseenUsersToCsv, type UnseenUserRow } from "../utils";
 import { WallPostFormValues } from "./wall-schema";
+import { storeService, type StoreRecord } from "@/lib/api/store-service";
 
 export function ConnectWallPage() {
   const { projectName, projectId, accountCode, projectCode } = useProjectContext();
@@ -25,8 +26,37 @@ export function ConnectWallPage() {
 
   const [userCount, setUserCount] = useState(() => projectId ? 0 : 36);
   const [projectUsers, setProjectUsers] = useState<ProjectUser[]>([]);
+  const [stores, setStores] = useState<StoreRecord[]>([]);
   const [posts, setPosts] = useState<WallPost[]>([]);
   const [isLoading, setIsLoading] = useState(Boolean(projectId));
+
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    storeService.listAllByProject(projectId).then((data) => {
+      if (!cancelled) setStores(data || []);
+    }).catch(() => {
+      if (!cancelled) setStores([]);
+    });
+    return () => { cancelled = true; };
+  }, [projectId]);
+
+  const storeMap = useMemo(
+    () => new Map(stores.map((s) => [s.backendId, s.storeName || s.storeCode])),
+    [stores],
+  );
+
+  const managerByReporteeId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of projectUsers) {
+      if (Array.isArray(u.reporteeIds)) {
+        for (const reporteeId of u.reporteeIds) {
+          map.set(String(reporteeId), u.name);
+        }
+      }
+    }
+    return map;
+  }, [projectUsers]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -63,20 +93,37 @@ export function ConnectWallPage() {
   const effectiveUserCount = userCount > 0 ? userCount : 36;
   const displayedPosts = useMemo(() => posts.map((post) => ({
     ...post,
-    totalUsers: post.totalUsers > 0 ? post.totalUsers : effectiveUserCount,
+    totalUsers: effectiveUserCount,
   })), [posts, effectiveUserCount]);
 
-  const unseenUsers: UnseenUserRow[] = useMemo(() => projectUsers.map((projectUser) => ({
-    id: projectUser.id,
-    name: projectUser.name || "User",
-    desig: projectUser.designation || projectUser.role || "Promoter",
-    role: projectUser.role || projectUser.designation || "Promoter",
-    store: typeof projectUser.udfs?.store === "string" ? projectUser.udfs.store : "Default Store",
-    location: typeof projectUser.udfs?.location === "string" ? projectUser.udfs.location : "",
-    email: projectUser.email,
-    phone: projectUser.mobile,
-    hasDemoPhone: false,
-  })), [projectUsers]);
+  const unseenUsers: UnseenUserRow[] = useMemo(() => projectUsers.map((projectUser) => {
+    const rawStoreIds = Array.isArray(projectUser.udfs?.storeIds)
+      ? (projectUser.udfs.storeIds as string[])
+      : [];
+    const resolvedStore = rawStoreIds.map((id) => storeMap.get(id)).filter(Boolean).join(", ")
+      || (typeof projectUser.udfs?.storeName === "string" ? projectUser.udfs.storeName : "")
+      || (typeof projectUser.udfs?.store === "string" && projectUser.udfs.store !== "Default Store" ? projectUser.udfs.store : "");
+
+    const resolvedManager = managerByReporteeId.get(projectUser.backendId)
+      || managerByReporteeId.get(projectUser.id)
+      || (typeof projectUser.udfs?.reportingManager === "string" ? projectUser.udfs.reportingManager : "")
+      || (typeof projectUser.udfs?.manager === "string" ? projectUser.udfs.manager : "");
+
+    return {
+      id: projectUser.id,
+      backendId: projectUser.backendId,
+      employeeCode: projectUser.id,
+      name: projectUser.name || "User",
+      desig: projectUser.designation || projectUser.role || "Promoter",
+      role: projectUser.role || projectUser.designation || "Promoter",
+      store: resolvedStore,
+      reportingManager: resolvedManager,
+      location: typeof projectUser.udfs?.location === "string" ? projectUser.udfs.location : resolvedStore,
+      email: projectUser.email,
+      phone: projectUser.mobile,
+      hasDemoPhone: false,
+    };
+  }), [projectUsers, storeMap, managerByReporteeId]);
 
   async function handleDeletePost(postId: string) {
     try {
@@ -148,6 +195,41 @@ export function ConnectWallPage() {
     }
   }
 
+  async function handleViewUnseen(post: WallPost) {
+    if (!post.id) return;
+    try {
+      const reach = await connectWallService.getReach(post.id, projectId);
+      if (reach) {
+        setPosts((current) =>
+          current.map((p) =>
+            p.id === post.id
+              ? {
+                ...p,
+                seenCount: reach.seenCount,
+                totalUsers: reach.totalEligibleUsers > 0 ? reach.totalEligibleUsers : effectiveUserCount,
+                likes: reach.reactions?.like ?? p.likes,
+                claps: reach.reactions?.clap ?? p.claps,
+                celebrates: reach.reactions?.celebrate ?? p.celebrates,
+                usefuls: reach.reactions?.useful ?? p.usefuls,
+              }
+              : p,
+          ),
+        );
+      }
+    } catch (err) {
+      console.warn("Could not fetch fresh post reach", err);
+    }
+  }
+
+  async function handleDownloadUnseen(post: WallPost, users: UnseenUserRow[]) {
+    try {
+      await connectWallService.downloadUnseenXlsx(post.id, projectId);
+    } catch (err) {
+      console.warn("Failed to download unseen xlsx from server, falling back to CSV export", err);
+      exportUnseenUsersToCsv(post, users);
+    }
+  }
+
   return (
     <div className="w-full pb-12 font-sans text-slate-800">
       <ConnectStatusBanner surface="wall" settings={settings} settingsHref={settingsHref} />
@@ -161,6 +243,8 @@ export function ConnectWallPage() {
         unseenUsers={unseenUsers}
         onCreatePost={handleCreatePost}
         onDeletePost={handleDeletePost}
+        onViewUnseen={handleViewUnseen}
+        onDownloadUnseen={handleDownloadUnseen}
       />
     </div>
   );
