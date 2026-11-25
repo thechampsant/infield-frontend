@@ -1,3 +1,4 @@
+import { normalizeProjectForm, type ProjectFormLink } from "@/lib/form-builder/module-form-link";
 import { apiClient } from "./api-client";
 import type { UdfSchemaField } from "./udf-config-service";
 import { normalizeRejectionReasonsDto, type RejectionReasonsConfig } from "@/lib/approval/rejection-reasons";
@@ -42,6 +43,7 @@ export interface SalesConfiguration {
   name: string;
   applicableDesignations: string[];
   udfSchemaKey?: string;
+  projectForm?: ProjectFormLink;
   productStoreMappingEnabled: boolean;
   zeroSalesEnabled: boolean;
   targetVsAchievementLinked: boolean;
@@ -213,6 +215,7 @@ export function normalizeSalesConfiguration(value: unknown): SalesConfiguration 
     applicableDesignations: Array.isArray(raw.applicableDesignations)
       ? raw.applicableDesignations.filter((item): item is string => typeof item === "string")
       : [],
+    projectForm: normalizeProjectForm(raw.projectForm),
     udfSchemaKey: text(raw.udfSchemaKey) || undefined,
     productStoreMappingEnabled: bool(raw.productStoreMappingEnabled),
     zeroSalesEnabled: bool(raw.zeroSalesEnabled),

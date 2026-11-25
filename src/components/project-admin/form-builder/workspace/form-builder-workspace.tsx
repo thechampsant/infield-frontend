@@ -65,7 +65,7 @@ function WorkspaceContent({ configId }: { configId: string }) {
     setPublishing(true);
     save.flush();
     try {
-      const result = await formBuilderService.saveSchemaAndPublish(configId, fields);
+      const result = await formBuilderService.saveSchemaAndPublish(configId, fields, config.status === "published");
       if (result.status !== "published") {
         setPublishErrors(result.errors.length ? result.errors.map((error) => error.message) : ["The form could not be published."]);
         return;

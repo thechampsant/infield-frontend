@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ModuleFormSource } from "@/components/project-admin/form-builder/configurations/module-form-source";
 import { ClaimsFormBuilderV2 } from "@/components/claims-config/claims-form-builder-v2";
 import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
 import {
@@ -214,6 +215,7 @@ export function StockFormBuilderPage({
   const [config, setConfig] = useState<StockConfiguration | null>(null);
   const [fields, setFields] = useState<UdfSchemaField[]>([]);
   const [savedFields, setSavedFields] = useState<UdfSchemaField[]>([]);
+  const [switching, setSwitching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -226,26 +228,31 @@ export function StockFormBuilderPage({
     router.push(`${base}/modules/stock`);
   }, [base, router]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [stockConfig, schema] = await Promise.all([
-        stockConfigService.get(stockConfigId, projectId),
-        stockConfigService.getUdfSchema(stockConfigId, projectId),
-      ]);
-      setConfig(stockConfig);
-      setFields(cloneFields(schema.fields));
-      setSavedFields(cloneFields(schema.fields));
-    } catch (err) {
-      setError(formatApiError(err, "Failed to load Stock form builder"));
-    } finally {
-      setLoading(false);
+  const load = useCallback((signal?: AbortSignal) => Promise.all([
+    stockConfigService.get(stockConfigId, projectId),
+    stockConfigService.getUdfSchema(stockConfigId, projectId),
+  ]).then(([current, schema]) => {
+    if (signal?.aborted) return;
+    if (schema.schemaKey && current.udfSchemaKey && schema.schemaKey !== current.udfSchemaKey) {
+      throw new Error("The form source changed while loading. Retry to see the current form.");
     }
-  }, [projectId, stockConfigId]);
+    setError(null);
+    setValidationErrors([]);
+    setConfig(current);
+    setFields(cloneFields(schema.fields));
+    setSavedFields(cloneFields(schema.fields));
+  }).catch((err: unknown) => {
+    if (signal?.aborted) return;
+    setConfig(null);
+    setError(formatApiError(err, "Failed to load Stock form builder"));
+  }).finally(() => {
+    if (!signal?.aborted) setLoading(false);
+  }), [projectId, stockConfigId]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
   async function save() {
@@ -274,23 +281,42 @@ export function StockFormBuilderPage({
 
   return (
     <>
-      <ClaimsFormBuilderV2
+      {config?.udfSchemaKey && <ModuleFormSource
+        key={config.udfSchemaKey}
+        consumer="stock"
+        configId={config.id}
         projectId={projectId}
-        claimTypeName={config?.name || "Stock Configuration"}
-        fields={fields}
-        savedFields={savedFields}
-        loading={loading}
-        saving={saving}
-        error={error}
-        validationErrors={validationErrors}
-        onChange={setFields}
-        onSave={() => void save()}
+        schemaKey={config.udfSchemaKey}
+        base={base}
+        linked={config.projectForm}
+        mappings={config.fieldMappings}
+        fields={savedFields}
+        dirty={JSON.stringify(fields) !== JSON.stringify(savedFields)}
+        busy={saving || switching || loading}
+        onBusy={setSwitching}
         onBack={goBack}
-        moduleLabel="Stock Form"
-        showSystemFields={false}
-        enableDatasourceFilters
-        enableAdvancedSalesFields
-      />
+        onSaved={load}
+      />}
+      {error && !config && <div role="alert">{error} <button type="button" onClick={() => void load()}>Retry</button> <button type="button" onClick={goBack}>Back to configurations</button></div>}
+      {(!error || config) && !config?.projectForm && <div inert={switching || !config}>
+        <ClaimsFormBuilderV2
+          projectId={projectId}
+          claimTypeName={config?.name || "Stock Configuration"}
+          fields={fields}
+          savedFields={savedFields}
+          loading={loading}
+          saving={saving}
+          error={error}
+          validationErrors={validationErrors}
+          onChange={setFields}
+          onSave={() => void save()}
+          onBack={goBack}
+          moduleLabel="Stock Form"
+          showSystemFields={false}
+          enableDatasourceFilters
+          enableAdvancedSalesFields
+        />
+      </div>}
       <If2Toast toast={toast} onDismiss={() => setToast(null)} />
     </>
   );

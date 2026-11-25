@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ModuleFormSource } from "@/components/project-admin/form-builder/configurations/module-form-source";
 import { ClaimsFormBuilderV2 } from "@/components/claims-config/claims-form-builder-v2";
 import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
 import {
@@ -223,6 +224,7 @@ export function SalesFormBuilderPage({
   const [config, setConfig] = useState<SalesConfiguration | null>(null);
   const [fields, setFields] = useState<UdfSchemaField[]>([]);
   const [savedFields, setSavedFields] = useState<UdfSchemaField[]>([]);
+  const [switching, setSwitching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -235,26 +237,31 @@ export function SalesFormBuilderPage({
     router.push(`${base}/modules/sales`);
   }, [base, router]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [salesConfig, schema] = await Promise.all([
-        salesConfigService.get(salesConfigId, projectId),
-        salesConfigService.getUdfSchema(salesConfigId, projectId),
-      ]);
-      setConfig(salesConfig);
-      setFields(cloneFields(schema.fields));
-      setSavedFields(cloneFields(schema.fields));
-    } catch (err) {
-      setError(formatApiError(err, "Failed to load Sales form builder"));
-    } finally {
-      setLoading(false);
+  const load = useCallback((signal?: AbortSignal) => Promise.all([
+    salesConfigService.get(salesConfigId, projectId),
+    salesConfigService.getUdfSchema(salesConfigId, projectId),
+  ]).then(([current, schema]) => {
+    if (signal?.aborted) return;
+    if (schema.schemaKey && current.udfSchemaKey && schema.schemaKey !== current.udfSchemaKey) {
+      throw new Error("The form source changed while loading. Retry to see the current form.");
     }
-  }, [projectId, salesConfigId]);
+    setError(null);
+    setValidationErrors([]);
+    setConfig(current);
+    setFields(cloneFields(schema.fields));
+    setSavedFields(cloneFields(schema.fields));
+  }).catch((err: unknown) => {
+    if (signal?.aborted) return;
+    setConfig(null);
+    setError(formatApiError(err, "Failed to load Sales form builder"));
+  }).finally(() => {
+    if (!signal?.aborted) setLoading(false);
+  }), [projectId, salesConfigId]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
   async function save() {
@@ -283,23 +290,41 @@ export function SalesFormBuilderPage({
 
   return (
     <>
-      <ClaimsFormBuilderV2
+      {config?.udfSchemaKey && <ModuleFormSource
+        key={config.udfSchemaKey}
+        consumer="sales"
+        configId={config.id}
         projectId={projectId}
-        claimTypeName={config?.name || "Sales Configuration"}
-        fields={fields}
-        savedFields={savedFields}
-        loading={loading}
-        saving={saving}
-        error={error}
-        validationErrors={validationErrors}
-        onChange={setFields}
-        onSave={() => void save()}
+        schemaKey={config.udfSchemaKey}
+        base={base}
+        linked={config.projectForm}
+        fields={savedFields}
+        dirty={JSON.stringify(fields) !== JSON.stringify(savedFields)}
+        busy={saving || switching || loading}
+        onBusy={setSwitching}
         onBack={goBack}
-        moduleLabel="Sales Form"
-        showSystemFields={false}
-        enableDatasourceFilters
-        enableAdvancedSalesFields
-      />
+        onSaved={load}
+      />}
+      {error && !config && <div role="alert">{error} <button type="button" onClick={() => void load()}>Retry</button> <button type="button" onClick={goBack}>Back to configurations</button></div>}
+      {(!error || config) && !config?.projectForm && <div inert={switching || !config}>
+        <ClaimsFormBuilderV2
+          projectId={projectId}
+          claimTypeName={config?.name || "Sales Configuration"}
+          fields={fields}
+          savedFields={savedFields}
+          loading={loading}
+          saving={saving}
+          error={error}
+          validationErrors={validationErrors}
+          onChange={setFields}
+          onSave={() => void save()}
+          onBack={goBack}
+          moduleLabel="Sales Form"
+          showSystemFields={false}
+          enableDatasourceFilters
+          enableAdvancedSalesFields
+        />
+      </div>}
       <If2Toast toast={toast} onDismiss={() => setToast(null)} />
     </>
   );

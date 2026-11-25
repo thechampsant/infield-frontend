@@ -43,6 +43,22 @@ describe("Form Builder publish feedback", () => {
     expect(publishErrorMessages(new Error("Network unavailable"))).toEqual(["Network unavailable"]);
   });
 
+  it("publishes edits to an existing project form through its draft", async () => {
+    const draft = vi.spyOn(formBuilderApi, "editPublished").mockResolvedValue({ _id: "draft-id" } as Awaited<ReturnType<typeof formBuilderApi.editPublished>>);
+    const save = vi.spyOn(formBuilderApi, "saveSchema").mockResolvedValue(null);
+    const publish = vi.spyOn(formBuilderApi, "publish").mockResolvedValue({ status: "published", errors: [], warnings: [] });
+    try {
+      await formBuilderService.saveSchemaAndPublish(form.id, [field], true);
+      expect(draft).toHaveBeenCalledWith(form.id);
+      expect(save).toHaveBeenCalledWith("draft-id", expect.any(Array));
+      expect(publish).toHaveBeenCalledWith("draft-id");
+    } finally {
+      draft.mockRestore();
+      save.mockRestore();
+      publish.mockRestore();
+    }
+  });
+
   it("does not turn an unsuccessful publish response or exception into success", async () => {
     const save = vi.spyOn(formBuilderApi, "saveSchema").mockResolvedValue(null);
     const publish = vi.spyOn(formBuilderApi, "publish");

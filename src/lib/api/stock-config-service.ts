@@ -1,3 +1,4 @@
+import { normalizeProjectForm, type ProjectFormLink } from "@/lib/form-builder/module-form-link";
 import { apiClient } from "./api-client";
 import type { SalesConfiguration } from "./sales-config-service";
 import type { UdfSchemaField } from "./udf-config-service";
@@ -48,6 +49,7 @@ export interface StockConfiguration {
   name: string;
   applicableDesignations: string[];
   udfSchemaKey?: string;
+  projectForm?: ProjectFormLink;
   trackingLevel: StockTrackingLevel;
   fieldMappings: {
     product?: StockFieldMapping;
@@ -342,6 +344,7 @@ export function normalizeStockConfiguration(value: unknown): StockConfiguration 
     applicableDesignations: Array.isArray(raw.applicableDesignations)
       ? raw.applicableDesignations.filter((item): item is string => typeof item === "string")
       : [],
+    projectForm: normalizeProjectForm(raw.projectForm),
     udfSchemaKey: text(raw.udfSchemaKey) || undefined,
     trackingLevel: normalizeTrackingLevel(raw.trackingLevel),
     fieldMappings: {

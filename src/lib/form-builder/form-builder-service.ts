@@ -558,7 +558,7 @@ export const formBuilderService = {
    * Save all fields in bulk via save-schema, then publish the config.
    * Used by "Save & Publish" buttons.
    */
-  async saveSchemaAndPublish(configId: string, fields: FormField[]): Promise<PublishResult> {
+  async saveSchemaAndPublish(configId: string, fields: FormField[], published = false): Promise<PublishResult> {
     const fieldIds = new Set(fields.map((field) => field.id));
     for (const field of fields) {
       if (field.required !== "conditional") continue;
@@ -577,10 +577,9 @@ export const formBuilderService = {
       return this.publishConfiguration(configId);
     }
 
-    // Step 1: Save all fields in bulk
-    await formBuilderApi.saveSchema(configId, schemaPayload);
-
-    return this.publishConfiguration(configId);
+    const draftId = published ? (await formBuilderApi.editPublished(configId))._id : configId;
+    await formBuilderApi.saveSchema(draftId, schemaPayload);
+    return this.publishConfiguration(draftId);
   },
 
   /**

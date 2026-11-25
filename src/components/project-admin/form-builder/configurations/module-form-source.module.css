@@ -1,0 +1,23 @@
+.panel {
+  margin: 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid #d4dce1;
+  border-radius: 0.75rem;
+  background: white;
+  color: #253342;
+}
+.panel fieldset, .panel label { display: grid; gap: .5rem; }
+.panel fieldset { margin: .8rem 0 0; padding: 0; border: 0; }
+.panel label { max-width: 32rem; }
+.panel button, .panel select {
+  padding: .4rem .7rem;
+  background: white;
+  border: 1px solid #bac7cc;
+  border-radius: .4rem;
+}
+.panel button:enabled, .panel summary { cursor: pointer; }
+.panel button:disabled { opacity: .55; }
+.panel [role="alert"] { color: #8f2731; }
+.panel details { margin-top: .7rem; }
+.panel ul { padding-left: 1.3rem; list-style: disc; }
+.row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
