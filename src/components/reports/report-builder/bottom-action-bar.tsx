@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { Bookmark, Check, Eye, Loader2 } from "lucide-react";
 
 export type AutoSaveStatus = "saved" | "saving" | "unsaved";
 
@@ -23,37 +23,48 @@ export function BottomActionBar({
   isSaving,
   isPreviewing,
 }: BottomActionBarProps) {
-  const statusText = {
-    saved: "All changes saved",
-    saving: "Saving...",
-    unsaved: "Unsaved changes",
-  };
-
-  const statusColor = {
-    saved: "text-green-600",
-    saving: "text-blue-600",
-    unsaved: "text-amber-600",
-  };
+  const statusConfig = {
+    saved: {
+      text: "All changes saved",
+      dotClass: "bg-emerald-500",
+      textClass: "text-[#3a5272]",
+    },
+    saving: {
+      text: "Saving...",
+      dotClass: "bg-[#1e5fa8]",
+      textClass: "text-[#1e5fa8]",
+    },
+    unsaved: {
+      text: "Unsaved changes",
+      dotClass: "bg-amber-500",
+      textClass: "text-amber-700",
+    },
+  }[autoSaveStatus];
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 shadow-lg">
-      <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
+    <div className="z-20 flex-shrink-0 border-t border-[#dde6f0] bg-white/95 backdrop-blur-sm shadow-[0_-4px_16px_rgba(12,25,41,0.06)]">
+      <div className="mx-auto flex container flex-wrap items-center justify-between gap-3 px-6 py-3">
         {/* Auto-save indicator */}
         <div className="flex items-center gap-2">
-          {autoSaveStatus === "saving" && (
+          {autoSaveStatus === "saving" ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+          ) : (
+            <span
+              className={`inline-block h-2 w-2 rounded-full ${statusConfig.dotClass}`}
+              aria-hidden="true"
+            />
           )}
-          <span className={`text-sm ${statusColor[autoSaveStatus]}`}>
-            {statusText[autoSaveStatus]}
+          <span className={`text-xs font-semibold ${statusConfig.textClass}`}>
+            {statusConfig.text}
           </span>
         </div>
 
         {/* Action buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 text-sm text-gray-700 hover:text-gray-900"
+            className="rounded-lg border border-[#dde6f0] bg-white px-3.5 py-2 text-xs font-semibold text-[#3a5272] transition hover:bg-[#f7fafd] hover:text-[#0c1929]"
           >
             Cancel
           </button>
@@ -61,24 +72,35 @@ export function BottomActionBar({
             type="button"
             onClick={onPreview}
             disabled={isPreviewing}
-            className="px-4 py-2 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#c8d8eb] bg-white px-3.5 py-2 text-xs font-bold text-[#3a5272] transition hover:border-[#1e5fa8] hover:bg-[#f7fafd] hover:text-[#1e5fa8] disabled:opacity-50"
           >
+            {isPreviewing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Eye className="h-3.5 w-3.5" />
+            )}
             {isPreviewing ? "Loading Preview..." : "Preview Report"}
           </button>
           <button
             type="button"
             onClick={onSaveDraft}
             disabled={isSaving}
-            className="px-4 py-2 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#c8d8eb] bg-white px-3.5 py-2 text-xs font-bold text-[#3a5272] transition hover:bg-[#f7fafd] disabled:opacity-50"
           >
+            <Bookmark className="h-3.5 w-3.5" />
             Save as Draft
           </button>
           <button
             type="button"
             onClick={onSaveReport}
             disabled={isSaving}
-            className="px-4 py-2 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5fa8] px-4 py-2 text-xs font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.2)] transition hover:bg-[#174d88] disabled:opacity-50"
           >
+            {isSaving ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Check className="h-3.5 w-3.5" />
+            )}
             {isSaving ? "Saving..." : "Save Report"}
           </button>
         </div>

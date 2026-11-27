@@ -7,111 +7,168 @@ interface SectionOutputSettingsProps {
   onChange: (settings: ReportOutputSettings) => void;
 }
 
+function RadioDot({ selected }: { selected: boolean }) {
+  return (
+    <span
+      className={`flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border transition ${
+        selected
+          ? "border-[#1e5fa8] bg-white"
+          : "border-[#c8d8eb] bg-white"
+      }`}
+      aria-hidden="true"
+    >
+      {selected && <span className="h-2 w-2 rounded-full bg-[#1e5fa8]" />}
+    </span>
+  );
+}
+
 export function SectionOutputSettings({
   outputSettings,
   onChange,
 }: SectionOutputSettingsProps) {
   return (
-    <div className="space-y-6">
-      {/* File Format */}
-      <div>
-        <h4 className="text-sm font-medium text-gray-700 mb-3">File Format</h4>
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => onChange({ ...outputSettings, fileFormat: "xls" })}
-            className={`flex flex-col items-center justify-center p-4 rounded-lg border-2 transition-colors ${
-              outputSettings.fileFormat === "xls"
-                ? "border-blue-600 bg-blue-50"
-                : "border-gray-200 hover:border-gray-300"
-            }`}
-          >
-            <span className="text-2xl mb-1">📊</span>
-            <span className="text-sm font-medium text-gray-800">XLS</span>
-            <span className="text-xs text-gray-500">.xlsx format</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange({ ...outputSettings, fileFormat: "csv" })}
-            className={`flex flex-col items-center justify-center p-4 rounded-lg border-2 transition-colors ${
-              outputSettings.fileFormat === "csv"
-                ? "border-blue-600 bg-blue-50"
-                : "border-gray-200 hover:border-gray-300"
-            }`}
-          >
-            <span className="text-2xl mb-1">📄</span>
-            <span className="text-sm font-medium text-gray-800">CSV</span>
-            <span className="text-xs text-gray-500">.csv format</span>
-          </button>
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        {/* File Format */}
+        <div>
+          <h4 className="mb-2 text-[11px] font-bold uppercase tracking-[0.06em] text-[#3a5272]">
+            File Format
+          </h4>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(
+              [
+                { value: "xls", label: "XLS", ext: ".xlsx" },
+                { value: "csv", label: "CSV", ext: ".csv" },
+              ] as const
+            ).map((opt) => {
+              const selected = outputSettings.fileFormat === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() =>
+                    onChange({ ...outputSettings, fileFormat: opt.value })
+                  }
+                  className={`flex h-10 items-center justify-between rounded-lg border px-3 text-left transition ${
+                    selected
+                      ? "border-[#1e5fa8] bg-[#f0f6ff] ring-1 ring-[#1e5fa8]"
+                      : "border-[#dde6f0] bg-white hover:border-[#c8d8eb] hover:bg-[#f8fafd]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <RadioDot selected={selected} />
+                    <span
+                      className={`text-xs font-bold ${
+                        selected ? "text-[#0c1929]" : "text-[#3a5272]"
+                      }`}
+                    >
+                      {opt.label}
+                    </span>
+                  </span>
+                  <span className="font-mono text-[11px] text-[#7a95b5]">
+                    {opt.ext}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Export Behaviour */}
+        <div>
+          <h4 className="mb-2 text-[11px] font-bold uppercase tracking-[0.06em] text-[#3a5272]">
+            Export Behaviour
+          </h4>
+          <div className="space-y-2">
+            {(
+              [
+                {
+                  value: "direct",
+                  label: "Direct Export",
+                  hint: "Instant download",
+                  ariaLabel: "Direct Export",
+                },
+                {
+                  value: "load-then-export",
+                  label: "Load then Export",
+                  hint: "Preview first",
+                  ariaLabel: "Load then Export",
+                },
+                {
+                  value: "both",
+                  label: "Both",
+                  hint: "Preview + download",
+                  ariaLabel: "Both (Preview + Download)",
+                },
+              ] as const
+            ).map((opt) => {
+              const selected = outputSettings.exportBehaviour === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  aria-label={opt.ariaLabel}
+                  onClick={() =>
+                    onChange({ ...outputSettings, exportBehaviour: opt.value })
+                  }
+                  className={`flex h-10 w-full items-center justify-between rounded-lg border px-3 text-left transition ${
+                    selected
+                      ? "border-[#1e5fa8] bg-[#f0f6ff] ring-1 ring-[#1e5fa8]"
+                      : "border-[#dde6f0] bg-white hover:border-[#c8d8eb] hover:bg-[#f8fafd]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <RadioDot selected={selected} />
+                    <span
+                      className={`text-xs font-bold ${
+                        selected ? "text-[#0c1929]" : "text-[#3a5272]"
+                      }`}
+                    >
+                      {opt.label}
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-medium text-[#7a95b5]">
+                    {opt.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Export Behaviour */}
-      <div>
-        <h4 className="text-sm font-medium text-gray-700 mb-3">Export Behaviour</h4>
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() =>
-              onChange({ ...outputSettings, exportBehaviour: "load-then-export" })
-            }
-            className={`flex flex-col items-start p-4 rounded-lg border-2 transition-colors ${
-              outputSettings.exportBehaviour === "load-then-export"
-                ? "border-blue-600 bg-blue-50"
-                : "border-gray-200 hover:border-gray-300"
-            }`}
-          >
-            <span className="text-sm font-medium text-gray-800">Load then Export</span>
-            <span className="text-xs text-gray-500 mt-1">
-              Load data into table first, then export
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onChange({ ...outputSettings, exportBehaviour: "direct" })
-            }
-            className={`flex flex-col items-start p-4 rounded-lg border-2 transition-colors ${
-              outputSettings.exportBehaviour === "direct"
-                ? "border-blue-600 bg-blue-50"
-                : "border-gray-200 hover:border-gray-300"
-            }`}
-          >
-            <span className="text-sm font-medium text-gray-800">Direct Export</span>
-            <span className="text-xs text-gray-500 mt-1">
-              Export immediately without loading table
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <h4 className="text-sm font-medium text-gray-700 mb-3">Export Details</h4>
-        <div className="space-y-3">
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
-            <input
-              type="checkbox"
-              checked={!!outputSettings.auditLogSheet}
-              onChange={(e) =>
-                onChange({ ...outputSettings, auditLogSheet: e.target.checked })
-              }
-              className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-            />
-            Include approval audit log sheet
-          </label>
-          <label className="block text-sm font-medium text-gray-700">
+      {/* Export Details */}
+      <div className="grid grid-cols-1 gap-4 border-t border-[#eef3f9] pt-4 md:grid-cols-2 md:items-end">
+        <label className="block">
+          <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.06em] text-[#3a5272]">
             File Name Pattern
-            <input
-              type="text"
-              value={outputSettings.fileNamePattern || ""}
-              onChange={(e) =>
-                onChange({ ...outputSettings, fileNamePattern: e.target.value })
-              }
-              placeholder="{reportName}_{date}"
-              className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </label>
-        </div>
+          </span>
+          <input
+            type="text"
+            value={outputSettings.fileNamePattern || ""}
+            onChange={(e) =>
+              onChange({ ...outputSettings, fileNamePattern: e.target.value })
+            }
+            placeholder="{reportName}_{date}"
+            className="h-10 w-full rounded-lg border border-[#c8d8eb] bg-white px-3 text-sm text-[#0c1929] placeholder:text-[#94a8c0] focus:border-[#1e5fa8] focus:outline-none focus:ring-2 focus:ring-[#ddeeff]"
+          />
+        </label>
+
+        <label className="flex h-10 cursor-pointer items-center justify-between rounded-lg border border-[#dde6f0] bg-[#f8fafd] px-3.5 transition hover:border-[#c8d8eb]">
+          <span className="text-xs font-semibold text-[#3a5272]">
+            Include approval audit log sheet
+          </span>
+          <input
+            type="checkbox"
+            checked={!!outputSettings.auditLogSheet}
+            onChange={(e) =>
+              onChange({ ...outputSettings, auditLogSheet: e.target.checked })
+            }
+            className="h-4 w-4 rounded border-[#c8d8eb] text-[#1e5fa8] focus:ring-[#1e5fa8]"
+          />
+        </label>
       </div>
     </div>
   );

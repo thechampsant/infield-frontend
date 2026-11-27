@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Info, Pencil, Plus, Table2, Trash2 } from "lucide-react";
 import type { ReportCalculatedField } from "@/lib/api/report-config-service";
 
 interface SectionCalculatedFieldsProps {
@@ -120,39 +120,52 @@ export function SectionCalculatedFields({
   return (
     <div className="space-y-4">
       {/* Enable/Disable Toggle */}
-      <label className="flex items-center gap-3 cursor-pointer">
-        <div
-          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-            enabled ? "bg-blue-600" : "bg-gray-300"
+      <div className="flex items-center justify-between rounded-lg border border-[#dde6f0] bg-[#f8fafd] px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-bold text-[#0c1929]">
+            Enable Calculated Fields
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowHelp(true)}
+            className="inline-flex items-center gap-1 rounded-full bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#1e5fa8] transition hover:bg-[#dbeafe]"
+            title="Formula Reference Guide"
+          >
+            <Info className="h-3 w-3" />
+            Formula Guide
+          </button>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Enable Calculated Fields"
+          onClick={() => {
+            const next = !enabled;
+            onToggle(next);
+            if (next) {
+              setShowHelp(true);
+            }
+          }}
+          className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+            enabled ? "bg-[#1e5fa8]" : "bg-[#cbd5e1]"
           }`}
-          onClick={() => onToggle(!enabled)}
         >
           <span
-            className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+            className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
               enabled ? "translate-x-4" : "translate-x-0.5"
             }`}
           />
-        </div>
-        <span className="text-sm font-medium text-gray-700">
-          Enable Calculated Fields
-        </span>
-        <button
-          type="button"
-          onClick={() => setShowHelp(true)}
-          className="ml-2 w-5 h-5 rounded-full bg-blue-100 text-blue-600 text-xs font-bold hover:bg-blue-200 inline-flex items-center justify-center"
-          title="Formula Reference Guide"
-        >
-          i
         </button>
-      </label>
+      </div>
 
       {enabled && (
         <>
           {/* Form */}
-          <div className="border border-gray-200 rounded-lg p-4 space-y-3 bg-gray-50">
-            <div className="grid grid-cols-3 gap-3">
+          <div className="space-y-3 rounded-lg border border-[#dde6f0] bg-[#f8fafd] p-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.06em] text-[#3a5272]">
                   Field Name
                 </label>
                 <input
@@ -161,11 +174,11 @@ export function SectionCalculatedFields({
                   onChange={(e) => setFieldName(e.target.value)}
                   maxLength={50}
                   placeholder="e.g., total_amount"
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="h-9 w-full rounded-lg border border-[#c8d8eb] bg-white px-3 text-xs text-[#0c1929] placeholder:text-[#94a8c0] focus:border-[#1e5fa8] focus:outline-none focus:ring-2 focus:ring-[#ddeeff]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.06em] text-[#3a5272]">
                   Formula
                 </label>
                 <input
@@ -174,11 +187,11 @@ export function SectionCalculatedFields({
                   onChange={(e) => setFormula(e.target.value)}
                   maxLength={500}
                   placeholder="e.g., MULTIPLICATION(price, quantity)"
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="h-9 w-full rounded-lg border border-[#c8d8eb] bg-white px-3 font-mono text-xs text-[#0c1929] placeholder:text-[#94a8c0] focus:border-[#1e5fa8] focus:outline-none focus:ring-2 focus:ring-[#ddeeff]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.06em] text-[#3a5272]">
                   Data Type
                 </label>
                 <select
@@ -188,7 +201,7 @@ export function SectionCalculatedFields({
                       e.target.value as ReportCalculatedField["dataType"],
                     )
                   }
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="h-9 w-full rounded-lg border border-[#c8d8eb] bg-white px-3 text-xs text-[#0c1929] focus:border-[#1e5fa8] focus:outline-none focus:ring-2 focus:ring-[#ddeeff]"
                 >
                   <option value="number">Number</option>
                   <option value="text">Text</option>
@@ -198,13 +211,13 @@ export function SectionCalculatedFields({
               </div>
             </div>
             {formError && (
-              <p className="text-xs text-red-500">{formError}</p>
+              <p className="text-xs font-medium text-[#e8382d]">{formError}</p>
             )}
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={handleSubmit}
-                className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5fa8] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#174d88]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {editingIndex !== null ? "Update Field" : "Add Field"}
@@ -213,7 +226,7 @@ export function SectionCalculatedFields({
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded-md hover:bg-gray-50"
+                  className="rounded-lg border border-[#c8d8eb] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#3a5272] hover:bg-[#f7fafd]"
                 >
                   Cancel
                 </button>
@@ -227,12 +240,16 @@ export function SectionCalculatedFields({
               <button
                 type="button"
                 onClick={() => setShowFieldKeys(!showFieldKeys)}
-                className="w-full flex items-center justify-between px-4 py-2.5 bg-blue-50 hover:bg-blue-100 transition-colors"
+                className="flex w-full items-center justify-between bg-[#f0f6ff] px-4 py-2.5 transition hover:bg-[#e5f0ff]"
               >
-                <span className="text-xs font-medium text-blue-700">
-                  📋 Available Field Keys for Formulas ({availableFieldKeys.length} fields)
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#1e5fa8]">
+                  <Table2 className="h-3.5 w-3.5" />
+                  Available Field Keys for Formulas ({availableFieldKeys.length}{" "}
+                  fields)
                 </span>
-                <span className="text-blue-500 text-xs">{showFieldKeys ? '▲ Hide' : '▼ Show'}</span>
+                <span className="text-xs font-semibold text-[#1e5fa8]">
+                  {showFieldKeys ? "▲ Hide" : "▼ Show"}
+                </span>
               </button>
               {showFieldKeys && (
                 <div className="max-h-60 overflow-y-auto">
@@ -460,6 +477,15 @@ export function SectionCalculatedFields({
                   <li>Calculated fields can reference other calculated fields — order is resolved automatically</li>
                 </ul>
               </div>
+            </div>
+            <div className="sticky bottom-0 flex justify-end border-t border-gray-200 bg-white px-6 py-3 rounded-b-xl">
+              <button
+                type="button"
+                onClick={() => setShowHelp(false)}
+                className="rounded-lg bg-[#1e5fa8] px-4 py-2 text-xs font-bold text-white hover:bg-[#174d88]"
+              >
+                Got it
+              </button>
             </div>
           </div>
         </div>

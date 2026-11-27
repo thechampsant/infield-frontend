@@ -1,11 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  Eye,
+  Loader2,
+} from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
 import { designationService } from "@/lib/api/designation-service";
 import { useProjectContext } from "@/lib/project-admin/project-context";
+import { useAuth } from "@/lib/auth/auth-context";
+import {
+  isReportFavoriteForUser,
+  notifyReportsChanged,
+  setCachedReportTitle,
+  subscribeReportsChanged,
+} from "@/lib/reports/report-nav-state";
+import { ReportsHeader } from "../reports-header";
+import { useOptionalReportsShell } from "../reports-shell";
 import type {
   ReportConfigDocument,
   ReportDataSource,
@@ -23,7 +38,8 @@ import type {
 import type { Designation } from "@/lib/api";
 
 const FORM_BUILDER_SOURCE_KEY = "FORM_BUILDER";
-const UUID_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_KEY_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Form-specific keys: `udf.<key>` answers or raw root-level answer UUIDs. */
 function isFormAnswerKey(fieldKey: string): boolean {
@@ -53,27 +69,36 @@ function SectionCard({
   number,
   title,
   subtitle,
+  badge,
   children,
 }: {
   number: number;
   title: string;
   subtitle?: string;
+  badge?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-[#dde6f0] bg-white p-5 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
-      <div className="flex items-start gap-4">
-        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[#f0f6ff] text-[#1e5fa8]">
-          <span className="text-sm font-bold">{number}</span>
-        </div>
-        <div className="flex-1 min-w-0">
-          <h3 className="text-base font-bold text-[#0c1929]">{title}</h3>
+    <section className="rounded-xl border border-[#dde6f0] bg-white shadow-[0_2px_8px_rgba(30,95,168,0.06)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-[#eef3f9] px-5 py-3.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#1e5fa8] text-xs font-bold text-white">
+            {number}
+          </span>
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+            <h3 className="text-sm font-bold text-[#0c1929]">{title}</h3>
           {subtitle && (
-            <p className="mt-0.5 text-sm leading-6 text-[#3a5272]">{subtitle}</p>
+              <p className="text-xs text-[#7a95b5]">{subtitle}</p>
           )}
-          <div className="mt-4">{children}</div>
         </div>
       </div>
+        {badge && (
+          <span className="rounded-full border border-[#dde6f0] bg-[#f8fafd] px-2.5 py-0.5 text-[11px] font-semibold text-[#3a5272]">
+            {badge}
+          </span>
+        )}
+      </div>
+      <div className="p-5">{children}</div>
     </section>
   );
 }
@@ -87,6 +112,8 @@ export function ReportBuilderPage({
 }: ReportBuilderPageProps) {
   const router = useRouter();
   const { projectId } = useProjectContext();
+  const { user } = useAuth();
+  const reportsShell = useOptionalReportsShell();
   const isEditMode = !!reportId;
   const baseUrl = `/project-admin/${accountCode}/${projectCode}/reports`;
 
@@ -95,6 +122,10 @@ export function ReportBuilderPage({
   const [error, setError] = useState<string | null>(null);
   const [dataSources, setDataSources] = useState<ReportDataSource[]>([]);
   const [designations, setDesignations] = useState<Designation[]>([]);
+  const [navCounts, setNavCounts] = useState<{
+    all: number;
+    favorites: number;
+  } | null>(null);
 
   // Form state
   const [reportName, setReportName] = useState("");
@@ -109,7 +140,9 @@ export function ReportBuilderPage({
   const [dataScope, setDataScope] = useState<ReportDataScope>({});
   const [selectedColumns, setSelectedColumns] = useState<SelectedField[]>([]);
   const [calculatedFieldsEnabled, setCalculatedFieldsEnabled] = useState(false);
-  const [calculatedFields, setCalculatedFields] = useState<ReportCalculatedField[]>([]);
+  const [calculatedFields, setCalculatedFields] = useState<
+    ReportCalculatedField[]
+  >([]);
   const [filters, setFilters] = useState<ReportFilter[]>([]);
   const [outputSettings, setOutputSettings] = useState<ReportOutputSettings>({
     fileFormat: "xls",
@@ -123,23 +156,189 @@ export function ReportBuilderPage({
   const [dateFilter, setDateFilter] = useState<ReportDateFilterConfig>({});
   const [formConfigId, setFormConfigId] = useState("");
   const [formOptions, setFormOptions] = useState<ReportFormBuilderForm[]>([]);
-  const [formsLoading, setFormsLoading] = useState(false);
+  const [formsLoadedProjectId, setFormsLoadedProjectId] = useState<string | null>(null);
   const [status, setStatus] = useState<"draft" | "published">("draft");
 
   // Fields fetched from API
   const [primaryFields, setPrimaryFields] = useState<ReportFieldMetadata[]>([]);
-  const [secondaryFields, setSecondaryFields] = useState<ReportFieldMetadata[]>([]);
+  const [secondaryFields, setSecondaryFields] = useState<ReportFieldMetadata[]>(
+    [],
+  );
 
   // UI state
   const [isSaving, setIsSaving] = useState(false);
   const [isPreviewing, setIsPreviewing] = useState(false);
-  const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus>("saved");
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [previewData, setPreviewData] = useState<{
     columns: { key: string; type: string }[];
     data: Record<string, unknown>[];
   } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        reportName,
+        description,
+        accessRoles,
+        primarySourceKey,
+        secondaryEnabled,
+        secondarySourceKey,
+        joinConfig,
+        dataScope,
+        selectedColumns,
+        calculatedFieldsEnabled,
+        calculatedFields,
+        filters,
+        outputSettings,
+        dynamicUdf,
+        dateFilter,
+        formConfigId,
+      }),
+    [
+      reportName,
+      description,
+      accessRoles,
+      primarySourceKey,
+      secondaryEnabled,
+      secondarySourceKey,
+      joinConfig,
+      dataScope,
+      selectedColumns,
+      calculatedFieldsEnabled,
+      calculatedFields,
+      filters,
+      outputSettings,
+      dynamicUdf,
+      dateFilter,
+      formConfigId,
+    ],
+  );
+
+  const effectiveAutoSaveStatus: AutoSaveStatus = isSaving
+    ? "saving"
+    : !loading && savedSnapshot !== null && currentSnapshot !== savedSnapshot
+      ? "unsaved"
+      : "saved";
+
+  // ─── Load nav counts (standalone fallback only) ───────────────────────────
+  useEffect(() => {
+    if (reportsShell || !projectId) return;
+    let cancelled = false;
+    const fetchCounts = () => {
+      reportConfigService
+        .listConfigs(projectId)
+        .then((configs) => {
+          if (cancelled) return;
+          const favs = configs.filter((cfg) =>
+            isReportFavoriteForUser(cfg, user),
+          ).length;
+          setNavCounts({ all: configs.length, favorites: favs });
+        })
+        .catch(() => {
+          // Non-blocking for builder
+        });
+    };
+    fetchCounts();
+    const unsubscribe = subscribeReportsChanged(fetchCounts);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [reportsShell, projectId, user]);
+
+  // ─── Populate form from existing config ───────────────────────────────────
+  const populateForm = useCallback(
+    (config: ReportConfigDocument) => {
+      const nextReportName = config.reportName || "";
+      const nextDescription = config.description || "";
+      const nextAccessRoles = config.accessRoles || [];
+      const nextPrimarySourceKey = config.primarySource?.sourceKey || "";
+      const nextPrimaryCollectionName = config.primarySource?.collectionName || "";
+      const nextSecondaryEnabled = Boolean(config.secondarySource);
+      const nextSecondarySourceKey = config.secondarySource?.sourceKey || "";
+      const nextSecondaryCollectionName = config.secondarySource?.collectionName || "";
+      const nextJoinConfig = config.joinConfig || null;
+      const nextDataScope = config.dataScope || {};
+      const nextSelectedColumns: SelectedField[] = (
+        config.selectedColumns || []
+      ).map((col) => ({
+        fieldKey: col.fieldKey,
+        sourceKey: col.sourceKey,
+        headerName: col.headerName,
+        fieldType: col.fieldType,
+        displayName: col.headerName,
+        referenceDisplay: col.referenceDisplay,
+        formatter: col.formatter,
+      }));
+      const nextCalcEnabled = Boolean(
+        config.calculatedFields && config.calculatedFields.length > 0,
+      );
+      const nextCalcFields = nextCalcEnabled ? config.calculatedFields : [];
+      const nextFilters = config.filters || [];
+      const nextOutputSettings = config.outputSettings || {
+        fileFormat: "xls",
+        exportBehaviour: "load-then-export",
+      };
+      const nextDynamicUdf = config.dynamicUdf || {
+        enabled: false,
+        schemaKeyField: "default",
+        valueField: "udfFields",
+      };
+      const nextDateFilter = config.dateFilter || {};
+      const nextFormConfigId = config.sourceFilter?.formConfigId || "";
+
+      setReportName(nextReportName);
+      setDescription(nextDescription);
+      setAccessRoles(nextAccessRoles);
+      setPrimarySourceKey(nextPrimarySourceKey);
+      setPrimaryCollectionName(nextPrimaryCollectionName);
+      setSecondaryEnabled(nextSecondaryEnabled);
+      setSecondarySourceKey(nextSecondarySourceKey);
+      setSecondaryCollectionName(nextSecondaryCollectionName);
+      setJoinConfig(nextJoinConfig);
+      setDataScope(nextDataScope);
+      setSelectedColumns(nextSelectedColumns);
+      setCalculatedFieldsEnabled(nextCalcEnabled);
+      if (nextCalcEnabled) {
+        setCalculatedFields(nextCalcFields);
+      }
+      setFilters(nextFilters);
+      setOutputSettings(nextOutputSettings);
+      setDynamicUdf(nextDynamicUdf);
+      setDateFilter(nextDateFilter);
+      setFormConfigId(nextFormConfigId);
+      setStatus(config.status === "published" ? "published" : "draft");
+
+      const resolvedId = config._id || config.id || reportId;
+      if (resolvedId && config.reportName) {
+        setCachedReportTitle(resolvedId, config.reportName);
+      }
+
+      setSavedSnapshot(
+        JSON.stringify({
+          reportName: nextReportName,
+          description: nextDescription,
+          accessRoles: nextAccessRoles,
+          primarySourceKey: nextPrimarySourceKey,
+          secondaryEnabled: nextSecondaryEnabled,
+          secondarySourceKey: nextSecondarySourceKey,
+          joinConfig: nextJoinConfig,
+          dataScope: nextDataScope,
+          selectedColumns: nextSelectedColumns,
+          calculatedFieldsEnabled: nextCalcEnabled,
+          calculatedFields: nextCalcFields,
+          filters: nextFilters,
+          outputSettings: nextOutputSettings,
+          dynamicUdf: nextDynamicUdf,
+          dateFilter: nextDateFilter,
+          formConfigId: nextFormConfigId,
+        }),
+      );
+    },
+    [reportId],
+  );
 
   // ─── Load initial data ────────────────────────────────────────────────────
   useEffect(() => {
@@ -163,6 +362,34 @@ export function ReportBuilderPage({
           const config = await reportConfigService.getConfig(reportId);
           if (!mounted) return;
           populateForm(config);
+        } else {
+          setSavedSnapshot(
+            JSON.stringify({
+              reportName: "",
+              description: "",
+              accessRoles: [],
+              primarySourceKey: "",
+              secondaryEnabled: false,
+              secondarySourceKey: "",
+              joinConfig: null,
+              dataScope: {},
+              selectedColumns: [],
+              calculatedFieldsEnabled: false,
+              calculatedFields: [],
+              filters: [],
+              outputSettings: {
+                fileFormat: "xls",
+                exportBehaviour: "load-then-export",
+              },
+              dynamicUdf: {
+                enabled: false,
+                schemaKeyField: "default",
+                valueField: "udfFields",
+              },
+              dateFilter: {},
+              formConfigId: "",
+            }),
+          );
         }
 
         setLoading(false);
@@ -179,145 +406,123 @@ export function ReportBuilderPage({
     return () => {
       mounted = false;
     };
-  }, [reportId, projectId]);
+  }, [reportId, projectId, populateForm]);
 
   // ─── Load forms when the primary source is Form Builder ───────────────────
   const isFormBuilderSource = primarySourceKey === FORM_BUILDER_SOURCE_KEY;
   useEffect(() => {
     if (!isFormBuilderSource || !projectId) {
-      setFormOptions([]);
       return;
     }
     let mounted = true;
-    setFormsLoading(true);
     reportConfigService
       .getFormBuilderForms(projectId)
       .then((forms) => {
-        if (mounted) setFormOptions(forms);
+        if (mounted) {
+          setFormOptions(forms);
+          setFormsLoadedProjectId(projectId);
+        }
       })
       .catch(() => {
-        if (mounted) setFormOptions([]);
-      })
-      .finally(() => {
-        if (mounted) setFormsLoading(false);
+        if (mounted) {
+          setFormOptions([]);
+          setFormsLoadedProjectId(projectId);
+        }
       });
     return () => {
       mounted = false;
     };
   }, [isFormBuilderSource, projectId]);
 
+  const formsLoading =
+    isFormBuilderSource && !!projectId && formsLoadedProjectId !== projectId;
+
+  const visibleFormOptions = useMemo(
+    () => (isFormBuilderSource ? formOptions : []),
+    [isFormBuilderSource, formOptions],
+  );
+
   const selectedFormSchemaKey = isFormBuilderSource
-    ? formOptions.find((form) => form._id === formConfigId)?.udfSchemaKey || ""
+    ? visibleFormOptions.find((form) => form._id === formConfigId)?.udfSchemaKey || ""
     : "";
 
   // ─── Fetch fields when source changes ─────────────────────────────────────
   useEffect(() => {
     if (!primarySourceKey) {
-      setPrimaryFields([]);
       return;
     }
+    let mounted = true;
     // A selected form scopes the field list to that form's questions.
     const options = selectedFormSchemaKey
       ? { schemaKey: selectedFormSchemaKey }
       : dynamicUdf.enabled
-        ? { schemaKey: dynamicUdf.schemaKeyField, valueField: dynamicUdf.valueField }
+        ? {
+            schemaKey: dynamicUdf.schemaKeyField,
+            valueField: dynamicUdf.valueField,
+          }
         : {};
     reportConfigService
-      .getSourceFields(primarySourceKey, projectId || '', options)
-      .then(setPrimaryFields)
-      .catch(() => setPrimaryFields([]));
-  }, [primarySourceKey, projectId, selectedFormSchemaKey, dynamicUdf.enabled, dynamicUdf.schemaKeyField, dynamicUdf.valueField]);
+      .getSourceFields(primarySourceKey, projectId || "", options)
+      .then((fields) => {
+        if (mounted) setPrimaryFields(fields);
+      })
+      .catch(() => {
+        if (mounted) setPrimaryFields([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [
+    primarySourceKey,
+    projectId,
+    selectedFormSchemaKey,
+    dynamicUdf.enabled,
+    dynamicUdf.schemaKeyField,
+    dynamicUdf.valueField,
+  ]);
 
   useEffect(() => {
     if (!secondaryEnabled || !secondarySourceKey) {
-      setSecondaryFields([]);
       return;
     }
+    let mounted = true;
     reportConfigService
-      .getSourceFields(secondarySourceKey, projectId || '', dynamicUdf.enabled ? {
+      .getSourceFields(
+        secondarySourceKey,
+        projectId || "",
+        dynamicUdf.enabled
+          ? {
         schemaKey: dynamicUdf.schemaKeyField,
         valueField: dynamicUdf.valueField,
-      } : {})
-      .then(setSecondaryFields)
-      .catch(() => setSecondaryFields([]));
-  }, [secondaryEnabled, secondarySourceKey, projectId, dynamicUdf.enabled, dynamicUdf.schemaKeyField, dynamicUdf.valueField]);
-
-  // ─── Mark unsaved on changes ──────────────────────────────────────────────
-  useEffect(() => {
-    if (!loading) {
-      setAutoSaveStatus("unsaved");
-    }
+            }
+          : {},
+      )
+      .then((fields) => {
+        if (mounted) setSecondaryFields(fields);
+      })
+      .catch(() => {
+        if (mounted) setSecondaryFields([]);
+      });
+    return () => {
+      mounted = false;
+    };
   }, [
-    reportName,
-    description,
-    accessRoles,
-    primarySourceKey,
     secondaryEnabled,
     secondarySourceKey,
-    joinConfig,
-    dataScope,
-    selectedColumns,
-    calculatedFields,
-    filters,
-    outputSettings,
-    dynamicUdf,
-    dateFilter,
-    formConfigId,
+    projectId,
+    dynamicUdf.enabled,
+    dynamicUdf.schemaKeyField,
+    dynamicUdf.valueField,
   ]);
 
-  // ─── Populate form from existing config ───────────────────────────────────
-  const populateForm = useCallback((config: ReportConfigDocument) => {
-    setReportName(config.reportName || "");
-    setDescription(config.description || "");
-    setAccessRoles(config.accessRoles || []);
-    setPrimarySourceKey(config.primarySource?.sourceKey || "");
-    setPrimaryCollectionName(config.primarySource?.collectionName || "");
-
-    if (config.secondarySource) {
-      setSecondaryEnabled(true);
-      setSecondarySourceKey(config.secondarySource.sourceKey);
-      setSecondaryCollectionName(config.secondarySource.collectionName);
-    }
-
-    setJoinConfig(config.joinConfig || null);
-    setDataScope(config.dataScope || {});
-    setSelectedColumns(
-      (config.selectedColumns || []).map((col) => ({
-        fieldKey: col.fieldKey,
-        sourceKey: col.sourceKey,
-        headerName: col.headerName,
-        fieldType: col.fieldType,
-        displayName: col.headerName,
-        referenceDisplay: col.referenceDisplay,
-        formatter: col.formatter,
-      })),
-    );
-
-    if (config.calculatedFields && config.calculatedFields.length > 0) {
-      setCalculatedFieldsEnabled(true);
-      setCalculatedFields(config.calculatedFields);
-    }
-
-    setFilters(config.filters || []);
-    setOutputSettings(
-      config.outputSettings || {
-        fileFormat: "xls",
-        exportBehaviour: "load-then-export",
-      },
-    );
-    setDynamicUdf(
-      config.dynamicUdf || {
-        enabled: false,
-        schemaKeyField: "default",
-        valueField: "udfFields",
-      },
-    );
-    setDateFilter(config.dateFilter || {});
-    setFormConfigId(config.sourceFilter?.formConfigId || "");
-    setStatus(config.status === "published" ? "published" : "draft");
-
-    setAutoSaveStatus("saved");
-  }, []);
+  const visiblePrimaryFields = useMemo(
+    () => (primarySourceKey ? primaryFields : []),
+    [primarySourceKey, primaryFields],
+  );
+  const visibleSecondaryFields = useMemo(
+    () => (secondaryEnabled && secondarySourceKey ? secondaryFields : []),
+    [secondaryEnabled, secondarySourceKey, secondaryFields],
+  );
 
   // ─── Handle source change: clear orphaned fields ──────────────────────────
   const handlePrimarySourceChange = useCallback(
@@ -423,8 +628,8 @@ export function ReportBuilderPage({
 
   // ─── Build config payload ─────────────────────────────────────────────────
   const buildPayload = useCallback(
-    (status: "draft" | "published"): CreateReportConfigInput => ({
-      projectId: projectId || '',
+    (nextStatus: "draft" | "published"): CreateReportConfigInput => ({
+      projectId: projectId || "",
       reportName: reportName.trim(),
       description: description.trim(),
       accessRoles,
@@ -455,7 +660,7 @@ export function ReportBuilderPage({
         primarySourceKey === FORM_BUILDER_SOURCE_KEY && formConfigId
           ? { formConfigId }
           : null,
-      status,
+      status: nextStatus,
     }),
     [
       projectId,
@@ -487,11 +692,19 @@ export function ReportBuilderPage({
     try {
       const payload = buildPayload("draft");
       if (isEditMode && reportId) {
-        await reportConfigService.updateConfig(reportId, payload);
+        const updated = await reportConfigService.updateConfig(
+          reportId,
+          payload,
+        );
+        setCachedReportTitle(
+          reportId,
+          updated.reportName || payload.reportName,
+        );
       } else {
         await reportConfigService.createConfig(payload);
       }
-      setAutoSaveStatus("saved");
+      notifyReportsChanged();
+      setSavedSnapshot(currentSnapshot);
       router.push(baseUrl);
     } catch (err) {
       setErrors({
@@ -500,7 +713,7 @@ export function ReportBuilderPage({
     } finally {
       setIsSaving(false);
     }
-  }, [validate, buildPayload, isEditMode, reportId, router, baseUrl]);
+  }, [validate, buildPayload, isEditMode, reportId, router, baseUrl, currentSnapshot]);
 
   const handleSaveReport = useCallback(async () => {
     if (!validate(false)) return;
@@ -508,11 +721,19 @@ export function ReportBuilderPage({
     try {
       const payload = buildPayload("published");
       if (isEditMode && reportId) {
-        await reportConfigService.updateConfig(reportId, payload);
+        const updated = await reportConfigService.updateConfig(
+          reportId,
+          payload,
+        );
+        setCachedReportTitle(
+          reportId,
+          updated.reportName || payload.reportName,
+        );
       } else {
         await reportConfigService.createConfig(payload);
       }
-      setAutoSaveStatus("saved");
+      notifyReportsChanged();
+      setSavedSnapshot(currentSnapshot);
       router.push(baseUrl);
     } catch (err) {
       setErrors({
@@ -521,16 +742,16 @@ export function ReportBuilderPage({
     } finally {
       setIsSaving(false);
     }
-  }, [validate, buildPayload, isEditMode, reportId, router, baseUrl]);
+  }, [validate, buildPayload, isEditMode, reportId, router, baseUrl, currentSnapshot]);
 
   const handleCancel = useCallback(() => {
-    if (autoSaveStatus === "unsaved") {
+    if (effectiveAutoSaveStatus === "unsaved") {
       if (!window.confirm("You have unsaved changes. Discard and go back?")) {
         return;
       }
     }
     router.push(baseUrl);
-  }, [autoSaveStatus, router, baseUrl]);
+  }, [effectiveAutoSaveStatus, router, baseUrl]);
 
   const handlePreview = useCallback(async () => {
     if (selectedColumns.length === 0) {
@@ -548,9 +769,14 @@ export function ReportBuilderPage({
         const payload = buildPayload("draft");
         const saved = await reportConfigService.createConfig(payload);
         activeReportId = saved._id;
+        notifyReportsChanged();
       } else {
-        await reportConfigService.updateConfig(activeReportId, buildPayload(status));
-        setAutoSaveStatus("saved");
+        await reportConfigService.updateConfig(
+          activeReportId,
+          buildPayload(status),
+        );
+        setSavedSnapshot(currentSnapshot);
+        notifyReportsChanged();
       }
 
       if (!activeReportId) return;
@@ -571,21 +797,34 @@ export function ReportBuilderPage({
     } finally {
       setIsPreviewing(false);
     }
-  }, [selectedColumns, reportId, buildPayload, status]);
+  }, [selectedColumns, reportId, buildPayload, status, currentSnapshot]);
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
   if (loading) {
     return (
-      <div className="flex min-h-[400px] items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+      <div
+        className={
+          reportsShell
+            ? "flex min-h-[360px] items-center justify-center"
+            : "pa-report-builder flex min-h-[420px] flex-1 items-center justify-center"
+        }
+      >
+        <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-[#1e5fa8]" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="mx-auto max-w-2xl rounded-lg border border-[#ffd5d3] bg-[#fff0ef] p-8 text-center">
+      <div
+        className={
+          reportsShell
+            ? "flex min-h-[360px] items-center justify-center"
+            : "pa-report-builder flex flex-1 items-center justify-center p-8"
+        }
+      >
+        <div className="w-full max-w-xl rounded-xl border border-[#ffd5d3] bg-[#fff0ef] p-8 text-center">
         <p className="mb-4 text-sm font-medium text-[#e8382d]">{error}</p>
         <button
           type="button"
@@ -594,6 +833,7 @@ export function ReportBuilderPage({
         >
           Back to Reports
         </button>
+        </div>
       </div>
     );
   }
@@ -606,60 +846,44 @@ export function ReportBuilderPage({
       : "Edit Report"
     : "New Report";
 
-  return (
-    <div className="mx-auto max-w-6xl pb-20">
-      <div className="mb-6">
-        <button
-          type="button"
-          onClick={() => router.push(baseUrl)}
-          className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#3a5272] hover:text-[#1e5fa8]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </button>
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1e5fa8]">
-          Report Builder
-        </p>
-        <div className="mt-1 flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-[#0c1929]">{pageTitle}</h1>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-[#3a5272]">
-              Configure the dataset, columns, filters, and export behavior for this project report.
-            </p>
-          </div>
-          <div className="flex flex-shrink-0 items-center gap-2">
+  const headerActions = (
+    <>
             <button
               type="button"
               onClick={handleSaveDraft}
               disabled={isSaving}
-              className="rounded-lg border border-[#c8d8eb] bg-white px-4 py-2 text-sm font-bold text-[#3a5272] hover:bg-[#f7fafd] disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-[#c8d8eb] bg-white px-3.5 py-2 text-xs font-bold text-[#3a5272] transition hover:bg-[#f7fafd] disabled:opacity-50"
             >
+        <Bookmark className="h-3.5 w-3.5" />
               Save as Draft
             </button>
             <button
               type="button"
               onClick={handleSaveReport}
               disabled={isSaving}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1e5fa8] px-4 py-2 text-sm font-bold text-white hover:bg-[#174d88] disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5fa8] px-4 py-2 text-xs font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.2)] transition hover:bg-[#174d88] disabled:opacity-50"
             >
-              <CheckCircle2 className="h-4 w-4" />
+        <Check className="h-3.5 w-3.5" />
               Save Report
             </button>
-          </div>
-        </div>
-      </div>
+    </>
+  );
 
+  const builderSections = (
+    <div className="mx-auto max-w-6xl space-y-4">
       {/* Save error */}
       {errors._save && (
-        <div className="mb-4 rounded-lg border border-[#ffd5d3] bg-[#fff0ef] p-3 text-sm font-medium text-[#e8382d]">
+            <div className="rounded-lg border border-[#ffd5d3] bg-[#fff0ef] px-4 py-3 text-sm font-medium text-[#e8382d]">
           {errors._save}
         </div>
       )}
 
-      {/* Section Cards */}
-      <div className="space-y-4">
         {/* Section 1: Report Details */}
-        <SectionCard number={1} title="Report Details" subtitle="Name, description, and access roles">
+          <SectionCard
+            number={1}
+            title="Report Details"
+            subtitle="Name, description, and role access"
+          >
           <SectionReportDetails
             reportName={reportName}
             description={description}
@@ -673,7 +897,11 @@ export function ReportBuilderPage({
         </SectionCard>
 
         {/* Section 2: Base Dataset */}
-        <SectionCard number={2} title="Base Dataset" subtitle="Select primary and secondary data sources">
+          <SectionCard
+            number={2}
+            title="Base Dataset"
+            subtitle="Select primary and secondary data sources"
+          >
           <SectionBaseDataset
             dataSources={dataSources}
             primarySourceKey={primarySourceKey}
@@ -683,8 +911,8 @@ export function ReportBuilderPage({
             dataScope={dataScope}
             dynamicUdf={dynamicUdf}
             dateFilter={dateFilter}
-            primaryFields={primaryFields}
-            secondaryFields={secondaryFields}
+              primaryFields={visiblePrimaryFields}
+              secondaryFields={visibleSecondaryFields}
             onPrimarySourceChange={handlePrimarySourceChange}
             onSecondaryToggle={handleSecondaryToggle}
             onSecondarySourceChange={handleSecondarySourceChange}
@@ -692,7 +920,7 @@ export function ReportBuilderPage({
             onDataScopeChange={setDataScope}
             onDynamicUdfChange={setDynamicUdf}
             onDateFilterChange={setDateFilter}
-            formOptions={formOptions}
+              formOptions={visibleFormOptions}
             formsLoading={formsLoading}
             selectedFormConfigId={formConfigId}
             onFormChange={handleFormChange}
@@ -701,11 +929,20 @@ export function ReportBuilderPage({
         </SectionCard>
 
         {/* Section 3: Fields & Columns */}
-        <SectionCard number={3} title="Fields & Columns" subtitle="Choose and configure report columns">
+          <SectionCard
+            number={3}
+            title="Fields & Columns"
+            subtitle="Choose and configure report columns"
+            badge={
+              selectedColumns.length > 0
+                ? `${selectedColumns.length} column${selectedColumns.length === 1 ? "" : "s"}`
+                : undefined
+            }
+          >
           <SectionFieldsColumns
-            primaryFields={primaryFields}
+              primaryFields={visiblePrimaryFields}
             primarySourceKey={primarySourceKey}
-            secondaryFields={secondaryFields}
+              secondaryFields={visibleSecondaryFields}
             secondarySourceKey={secondarySourceKey}
             selectedColumns={selectedColumns}
             onSelectionChange={setSelectedColumns}
@@ -713,58 +950,110 @@ export function ReportBuilderPage({
           />
         </SectionCard>
 
-        {/* Section 3b: Calculated Fields */}
-        <SectionCard number={3} title="Calculated Fields" subtitle="Add derived fields using formulas">
+          {/* Section 4: Calculated Fields */}
+          <SectionCard
+            number={4}
+            title="Calculated Fields"
+            subtitle="Add derived fields using formulas"
+            badge={
+              calculatedFieldsEnabled && calculatedFields.length > 0
+                ? `${calculatedFields.length} field${calculatedFields.length === 1 ? "" : "s"}`
+                : undefined
+            }
+          >
           <SectionCalculatedFields
             enabled={calculatedFieldsEnabled}
             calculatedFields={calculatedFields}
             onToggle={setCalculatedFieldsEnabled}
             onFieldsChange={setCalculatedFields}
             availableFieldKeys={[
-              ...primaryFields.map((f) => ({ fieldKey: f.fieldKey, displayName: f.displayName, fieldType: f.fieldType, sourceKey: primarySourceKey })),
-              ...secondaryFields.map((f) => ({ fieldKey: f.fieldKey, displayName: f.displayName, fieldType: f.fieldType, sourceKey: secondarySourceKey })),
+                ...visiblePrimaryFields.map((f) => ({
+                  fieldKey: f.fieldKey,
+                  displayName: f.displayName,
+                  fieldType: f.fieldType,
+                  sourceKey: primarySourceKey,
+                })),
+                ...visibleSecondaryFields.map((f) => ({
+                  fieldKey: f.fieldKey,
+                  displayName: f.displayName,
+                  fieldType: f.fieldType,
+                  sourceKey: secondarySourceKey,
+                })),
             ]}
           />
         </SectionCard>
 
-        {/* Section 4: Filters */}
-        <SectionCard number={4} title="Filters" subtitle="Configure runtime filter controls">
+          {/* Section 5: Filters */}
+          <SectionCard
+            number={5}
+            title="Filters"
+            subtitle="Configure runtime filter controls"
+            badge={
+              filters.length > 0
+                ? `${filters.length} filter${filters.length === 1 ? "" : "s"}`
+                : undefined
+            }
+          >
           <SectionFilters
-            primaryFields={primaryFields}
+              primaryFields={visiblePrimaryFields}
             primarySourceKey={primarySourceKey}
-            secondaryFields={secondaryFields}
+              secondaryFields={visibleSecondaryFields}
             secondarySourceKey={secondarySourceKey}
             selectedFilters={filters}
             onFiltersChange={setFilters}
           />
         </SectionCard>
 
-        {/* Section 5: Output Settings */}
-        <SectionCard number={5} title="Output Settings" subtitle="File format and export behaviour">
+          {/* Section 6: Output Settings */}
+          <SectionCard
+            number={6}
+            title="Output Settings"
+            subtitle="File format and export behaviour"
+          >
           <SectionOutputSettings
             outputSettings={outputSettings}
             onChange={setOutputSettings}
           />
         </SectionCard>
 
-        {/* Section 6: Schedule & Share (Placeholder) */}
+          {/* Section 7: Schedule & Share (Placeholder) */}
         <SectionPlaceholder
-          sectionNumber={6}
+            sectionNumber={7}
           title="Schedule & Share"
           description="Automate report generation and share with team members on a schedule."
+            variant="schedule"
         />
 
-        {/* Section 7: AI Assist (Placeholder) */}
+          {/* Section 8: AI Assist (Placeholder) */}
         <SectionPlaceholder
-          sectionNumber={7}
+            sectionNumber={8}
           title="AI Assist"
           description="Get AI-powered suggestions for report configuration and data insights."
+            variant="ai"
         />
-      </div>
 
-      {/* Bottom Action Bar */}
+          {/* Centered Canvas Preview Action */}
+          <div className="flex justify-center pt-2 pb-2">
+            <button
+              type="button"
+              onClick={handlePreview}
+              disabled={isPreviewing}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#c8d8eb] bg-white px-5 py-2.5 text-xs font-bold text-[#0c1929] shadow-[0_2px_8px_rgba(30,95,168,0.08)] transition hover:border-[#1e5fa8] hover:text-[#1e5fa8] disabled:opacity-50"
+            >
+              {isPreviewing ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#1e5fa8]" />
+              ) : (
+                <Eye className="h-4 w-4 text-[#3a5272]" />
+              )}
+              {isPreviewing ? "Loading Preview..." : "Preview Report"}
+            </button>
+      </div>
+        </div>
+  );
+
+  const bottomActionBar = (
       <BottomActionBar
-        autoSaveStatus={autoSaveStatus}
+      autoSaveStatus={effectiveAutoSaveStatus}
         onCancel={handleCancel}
         onPreview={handlePreview}
         onSaveDraft={handleSaveDraft}
@@ -772,26 +1061,30 @@ export function ReportBuilderPage({
         isSaving={isSaving}
         isPreviewing={isPreviewing}
       />
+  );
 
-      {/* Preview slide-over */}
-      {previewOpen && previewData && (
+  const previewOverlay = previewOpen && previewData && (
         <div className="fixed inset-0 z-50 flex">
           <div
-            className="flex-1 bg-black/30"
+            className="flex-1 bg-black/30 backdrop-blur-[1px]"
             onClick={() => setPreviewOpen(false)}
           />
-          <div className="flex w-[80vw] flex-col overflow-hidden bg-white shadow-2xl">
+          <div className="flex w-[80vw] max-w-6xl flex-col overflow-hidden bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#dde6f0] px-6 py-4">
               <div>
-                <h2 className="text-lg font-bold text-[#0c1929]">Report Preview</h2>
-                <p className="mt-0.5 text-sm text-[#3a5272]">
-                  Showing up to 20 rows · {previewData.data.length} rows returned
+                <h2 className="text-lg font-bold text-[#0c1929]">
+                  Report Preview
+                </h2>
+                <p className="mt-0.5 text-xs text-[#3a5272]">
+                  Showing up to 20 rows · {previewData.data.length} rows
+                  returned
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewOpen(false)}
-                className="rounded-md p-2 text-[#7a95b5] hover:bg-[#f7fafd]"
+                aria-label="Close preview"
+                className="rounded-lg border border-[#dde6f0] px-2.5 py-1.5 text-xs font-bold text-[#3a5272] hover:bg-[#f7fafd]"
               >
                 ✕
               </button>
@@ -799,7 +1092,8 @@ export function ReportBuilderPage({
             <div className="flex-1 overflow-auto p-6">
               {previewData.data.length === 0 ? (
                 <div className="py-12 text-center text-sm text-[#3a5272]">
-                  No data available for preview. Check your data source and filters.
+                  No data available for preview. Check your data source and
+                  filters.
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-[#dde6f0]">
@@ -812,8 +1106,10 @@ export function ReportBuilderPage({
                             className="whitespace-nowrap px-3 py-2 text-left text-xs font-bold uppercase text-[#3a5272]"
                           >
                             {col.key}
-                            {col.type === 'NUM' && (
-                              <span className="ml-1 text-teal-500 font-normal normal-case">#</span>
+                            {col.type === "NUM" && (
+                              <span className="ml-1 font-normal normal-case text-teal-500">
+                                #
+                              </span>
                             )}
                           </th>
                         ))}
@@ -825,21 +1121,38 @@ export function ReportBuilderPage({
                           {previewData.columns.map((col) => {
                             const val = row[col.key];
                             let display: string;
-                            if (val === null || val === undefined || val === '') {
-                              display = '-';
-                            } else if (typeof val === 'object' && val !== null) {
+                            if (
+                              val === null ||
+                              val === undefined ||
+                              val === ""
+                            ) {
+                              display = "-";
+                            } else if (
+                              typeof val === "object" &&
+                              val !== null
+                            ) {
                               const obj = val as Record<string, unknown>;
-                              if (typeof obj.full_iso === 'string') display = obj.full_iso.split('T')[0];
-                              else if (typeof obj.datejs === 'string') display = obj.datejs.split('T')[0];
+                              if (typeof obj.full_iso === "string")
+                                display = obj.full_iso.split("T")[0];
+                              else if (typeof obj.datejs === "string")
+                                display = obj.datejs.split("T")[0];
                               else display = JSON.stringify(val).slice(0, 50);
-                            } else if (typeof val === 'number' && col.type === 'NUM') {
-                              display = (Math.round(val * 100) / 100).toString();
+                            } else if (
+                              typeof val === "number" &&
+                              col.type === "NUM"
+                            ) {
+                              display = (
+                                Math.round(val * 100) / 100
+                              ).toString();
                             } else {
                               display = String(val);
                             }
                             return (
-                              <td key={col.key} className="max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[#3a5272]">
-                                {display || '-'}
+                              <td
+                                key={col.key}
+                                className="max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[#3a5272]"
+                              >
+                                {display || "-"}
                               </td>
                             );
                           })}
@@ -852,7 +1165,51 @@ export function ReportBuilderPage({
             </div>
           </div>
         </div>
-      )}
+  );
+
+  if (reportsShell) {
+    return (
+      <>
+        {reportsShell.headerActionsEl
+          ? createPortal(headerActions, reportsShell.headerActionsEl)
+          : null}
+        {builderSections}
+        {reportsShell.footerEl
+          ? createPortal(bottomActionBar, reportsShell.footerEl)
+          : null}
+        {previewOverlay}
+      </>
+    );
+  }
+
+  return (
+    <div className="pa-report-builder flex min-h-0 flex-1 flex-col overflow-hidden">
+      <ReportsHeader
+        baseUrl={baseUrl}
+        eyebrow="Report Builder"
+        title={pageTitle}
+        statusBadge={isEditMode ? status : null}
+        backHref={baseUrl}
+        activeTab={isEditMode ? "edit" : "new"}
+        activeReportLabel={isEditMode ? pageTitle : undefined}
+        counts={navCounts}
+        defaultActions={headerActions}
+      />
+
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-6 py-6"
+        style={{
+          backgroundColor: "#f4f7fb",
+          backgroundImage:
+            "linear-gradient(to right, rgba(200, 216, 235, 0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(200, 216, 235, 0.28) 1px, transparent 1px)",
+          backgroundSize: "24px 24px",
+        }}
+      >
+        {builderSections}
+      </div>
+
+      {bottomActionBar}
+      {previewOverlay}
     </div>
   );
 }

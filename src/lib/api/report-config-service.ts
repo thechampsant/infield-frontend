@@ -76,7 +76,7 @@ export interface ReportFilter {
 
 export interface ReportOutputSettings {
   fileFormat: "xls" | "csv";
-  exportBehaviour: "direct" | "load-then-export";
+  exportBehaviour: "direct" | "load-then-export" | "both";
   auditLogSheet?: boolean;
   fileNamePattern?: string;
   /** Orient-only fixed Excel layout; routes the report regardless of its name. */
