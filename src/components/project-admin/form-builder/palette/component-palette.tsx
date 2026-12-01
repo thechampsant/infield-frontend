@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, type Ref } from "react";
 import { Search, X } from "lucide-react";
 import { getComponentsByCategory } from "@/lib/form-builder/constants";
 import type { ComponentDefinition } from "@/lib/form-builder/types";
@@ -9,10 +9,11 @@ import { PaletteGroup } from "./palette-group";
 // ─── ComponentPalette ─────────────────────────────────────────────────────
 
 export interface ComponentPaletteProps {
+  searchInputRef: Ref<HTMLInputElement>;
   onComponentClick?: (component: ComponentDefinition) => void;
 }
 
-export function ComponentPalette({ onComponentClick }: ComponentPaletteProps) {
+export function ComponentPalette({ onComponentClick, searchInputRef }: ComponentPaletteProps) {
   const [searchQuery, setSearchQuery] = useState("");
 
   const coreComponents = getComponentsByCategory("core");
@@ -103,6 +104,8 @@ export function ComponentPalette({ onComponentClick }: ComponentPaletteProps) {
             }}
           />
           <input
+            ref={searchInputRef}
+            className="focus:outline-2 focus:outline-solid focus:outline-blue-600"
             type="text"
             placeholder="Search components..."
             value={searchQuery}
@@ -118,7 +121,6 @@ export function ComponentPalette({ onComponentClick }: ComponentPaletteProps) {
               border: "1px solid #e2e8f0",
               background: "#f8fafc",
               color: "#0f172a",
-              outline: "none",
             }}
           />
           {searchQuery && (

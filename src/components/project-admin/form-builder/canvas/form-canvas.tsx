@@ -88,7 +88,7 @@ function FormHeaderCard({
 
 // ─── FormCanvas Component ─────────────────────────────────────────────────
 
-export function FormCanvas() {
+export function FormCanvas({ onChooseField }: { onChooseField: () => void }) {
   const { state, dispatch } = useFormBuilder();
 
   // Derive active configuration and its top-level fields
@@ -247,10 +247,7 @@ export function FormCanvas() {
       {/* Add field prompt at bottom */}
       <button
         type="button"
-        aria-label="Add a new field"
-        onClick={() => {
-          // Scroll palette into focus / no-op for now — palette click adds fields
-        }}
+        onClick={onChooseField}
         style={{
           display: "flex",
           alignItems: "center",

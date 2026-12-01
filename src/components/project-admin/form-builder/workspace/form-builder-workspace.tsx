@@ -20,6 +20,7 @@ import { FieldInspector } from "../inspector/field-inspector";
 // ─── Inner workspace (consumes FormBuilder context) ───────────────────────
 
 function WorkspaceContent({ configId }: { configId: string }) {
+  const paletteSearchRef = useRef<HTMLInputElement>(null);
   const { state, dispatch } = useFormBuilder();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -191,6 +192,7 @@ function WorkspaceContent({ configId }: { configId: string }) {
           data-slot="component-palette"
         >
           <ComponentPalette
+            searchInputRef={paletteSearchRef}
             onComponentClick={(component) => {
               dispatch({ type: "ADD_FIELD", componentType: component.type });
             }}
@@ -207,7 +209,10 @@ function WorkspaceContent({ configId }: { configId: string }) {
           }}
           data-slot="form-canvas"
         >
-          <FormCanvas />
+          <FormCanvas onChooseField={() => {
+            paletteSearchRef.current?.focus();
+            paletteSearchRef.current?.select();
+          }} />
         </main>
 
         {/* Inspector (right) */}
