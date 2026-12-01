@@ -163,6 +163,16 @@ export function normalizeLeaveTakeOver(levels: LeaveApprovalLevel[]): LeaveAppro
   });
 }
 
+export interface LeavePolicyAutoApprovalInput {
+  enabled: boolean;
+  monthlyThresholdDays: number;
+  enabledLeaveTypeIds: string[];
+}
+
+export interface LeavePolicyAutoApproval extends LeavePolicyAutoApprovalInput {
+  bypassDates: string[];
+}
+
 export interface LeavePolicy {
   [key: string]: unknown;
   maximumResubmissionAttempts?: number;
@@ -176,6 +186,7 @@ export interface LeavePolicy {
   groupWiseHolidaysEnabled?: boolean;
   holidayGroupFieldKey?: string;
   holidayGroups?: LeaveHolidayGroup[];
+  monthlyAutoApproval?: LeavePolicyAutoApproval;
   leaveTypes: LeaveTypeConfig[];
 }
 
@@ -711,11 +722,18 @@ export function normalizeLeaveType(value: unknown): LeaveTypeConfig {
 function normalizePolicy(value: unknown, legacyRetryLimit = 0): LeavePolicy {
   const raw = record(value);
   const visibility = record(raw.visibility);
+  const autoApproval = record(raw.monthlyAutoApproval);
   return {
     ...raw,
     _id: text(raw._id) || text(raw.id) || undefined,
     name: text(raw.name) || "Untitled Leave Policy",
     maximumResubmissionAttempts: num(raw.maximumResubmissionAttempts, legacyRetryLimit),
+    monthlyAutoApproval: typeof autoApproval.enabled === "boolean" ? {
+      enabled: autoApproval.enabled,
+      monthlyThresholdDays: num(autoApproval.monthlyThresholdDays, 0),
+      enabledLeaveTypeIds: stringArray(autoApproval.enabledLeaveTypeIds),
+      bypassDates: stringArray(autoApproval.bypassDates),
+    } : undefined,
     applicableDesignations: stringArray(raw.applicableDesignations),
     visibility: {
       showLeaveBalance: bool(visibility.showLeaveBalance, true),
@@ -790,6 +808,7 @@ function leaveTypeForSave(leaveType: LeaveTypeConfig): LeaveTypeConfig {
 
 function policyForSave(policy: LeavePolicy): LeavePolicy {
   const { resubmissionAttemptsInput, maximumResubmissionAttempts, ...persisted } = policy;
+  delete persisted.monthlyAutoApproval;
   const hasRetryLimit = resubmissionAttemptsInput !== undefined || maximumResubmissionAttempts !== undefined;
   return {
     ...persisted,
@@ -911,6 +930,11 @@ function validateMockActivation(config: LeaveConfigDocument): void {
       );
     }
   });
+}
+
+function bypassDatesPath(projectId: string, policyId: string, leaveTypeId?: string) {
+  const scope = leaveTypeId === undefined ? "monthly-auto-approval" : `leave-types/${leaveTypeId}`;
+  return `${BASE}/${projectId}/policies/${policyId}/${scope}/bypass-dates`;
 }
 
 export const leaveConfigService = {
@@ -1194,25 +1218,31 @@ export const leaveConfigService = {
     );
   },
 
-  async uploadBypassDates(projectId: string, policyId: string, leaveTypeId: string, file: File): Promise<HolidayUploadResponse> {
+  async savePolicyAutoApproval(projectId: string, policyId: string, settings: LeavePolicyAutoApprovalInput): Promise<LeaveConfigResponse> {
+    if (USE_MOCK_API) throw new Error("Policy monthly auto-approval requires a connected backend.");
+    const raw = await apiClient.put<unknown>(`${BASE}/${projectId}/policies/${policyId}/monthly-auto-approval`, settings);
+    return normalizeResponse(raw, projectId);
+  },
+
+  async uploadBypassDates(projectId: string, policyId: string, leaveTypeId: string | undefined, file: File): Promise<HolidayUploadResponse> {
     if (USE_MOCK_API) throw new Error("Bypass-date uploads require a connected backend.");
     const form = new FormData();
     form.append("file", file);
     const raw = await apiClient.postFormData<unknown>(
-      `${BASE}/${projectId}/policies/${policyId}/leave-types/${leaveTypeId}/bypass-dates/upload`, form);
+      `${bypassDatesPath(projectId, policyId, leaveTypeId)}/upload`, form);
     return normalizeUploadResponse(raw, projectId);
   },
 
-  async removeBypassDate(projectId: string, policyId: string, leaveTypeId: string, date: string): Promise<LeaveConfigResponse> {
+  async removeBypassDate(projectId: string, policyId: string, leaveTypeId: string | undefined, date: string): Promise<LeaveConfigResponse> {
     if (USE_MOCK_API) throw new Error("Bypass-date changes require a connected backend.");
     const raw = await apiClient.delete<unknown>(
-      `${BASE}/${projectId}/policies/${policyId}/leave-types/${leaveTypeId}/bypass-dates/${encodeURIComponent(date)}`);
+      `${bypassDatesPath(projectId, policyId, leaveTypeId)}/${encodeURIComponent(date)}`);
     return normalizeResponse(raw, projectId);
   },
 
-  async downloadBypassTemplate(projectId: string, policyId: string, leaveTypeId: string): Promise<Blob> {
+  async downloadBypassTemplate(projectId: string, policyId: string, leaveTypeId?: string): Promise<Blob> {
     if (USE_MOCK_API) return new Blob(["Date\n"], { type: "text/csv" });
-    return apiClient.getBlob(`${BASE}/${projectId}/policies/${policyId}/leave-types/${leaveTypeId}/bypass-dates/template`);
+    return apiClient.getBlob(`${bypassDatesPath(projectId, policyId, leaveTypeId)}/template`);
   },
 
   async reconcileCredits(

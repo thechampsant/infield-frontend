@@ -41,6 +41,42 @@ describe("leave-type auto-approval compatibility", () => {
   });
 });
 
+describe("policy monthly auto-approval", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("switches the selected policy explicitly and retains disabled settings on reload", async () => {
+    const input = { enabled: false, monthlyThresholdDays: 2, enabledLeaveTypeIds: ["CL", "PL"] };
+    const settings = { ...input, bypassDates: ["2026-12-25"] };
+    const payload = { config: { policies: [{ _id: "policy", monthlyAutoApproval: settings }, { _id: "legacy" }] } };
+    const put = vi.spyOn(apiClient, "put").mockResolvedValue(payload);
+    vi.spyOn(apiClient, "get").mockResolvedValue(payload);
+
+    await leaveConfigService.savePolicyAutoApproval("project", "policy", input);
+    expect(put).toHaveBeenCalledWith("/api/v1/leave-config/project/policies/policy/monthly-auto-approval", input);
+
+    const { config } = await leaveConfigService.get("project");
+    expect(config.policies[0].monthlyAutoApproval).toEqual(settings);
+    expect(config.policies[1].monthlyAutoApproval).toBeUndefined();
+    await leaveConfigService.save("project", config.policies);
+    expect(put.mock.lastCall?.[1]).toMatchObject({ policies: [{ name: "Untitled Leave Policy" }, { name: "Untitled Leave Policy" }] });
+    expect((put.mock.lastCall?.[1] as { policies: object[] }).policies[0]).not.toHaveProperty("monthlyAutoApproval");
+  });
+
+  it("sends shared date operations to the policy and propagates upload failures", async () => {
+    const post = vi.spyOn(apiClient, "postFormData").mockRejectedValue(new Error("Row 3: invalid date"));
+    const remove = vi.spyOn(apiClient, "delete").mockResolvedValue({ config: { policies: [] } });
+    const template = vi.spyOn(apiClient, "getBlob").mockResolvedValue(new Blob());
+    const path = "/api/v1/leave-config/project/policies/policy/monthly-auto-approval/bypass-dates";
+    await expect(leaveConfigService.uploadBypassDates("project", "policy", undefined,
+      new File(["Date\ninvalid"], "dates.csv"))).rejects.toThrow("Row 3");
+    expect(post).toHaveBeenCalledWith(`${path}/upload`, expect.any(FormData));
+    await leaveConfigService.removeBypassDate("project", "policy", undefined, "2026-12-25");
+    expect(remove).toHaveBeenCalledWith(`${path}/2026-12-25`);
+    await leaveConfigService.downloadBypassTemplate("project", "policy");
+    expect(template).toHaveBeenCalledWith(`${path}/template`);
+  });
+});
+
 describe("leave approval level take-over", () => {
   const level = (
     autoAction: LeaveApprovalLevel["autoAction"],
