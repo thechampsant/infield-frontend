@@ -1000,6 +1000,42 @@
   flex-direction: column;
 }
 
+/* Form Builder workspace — full-bleed three-panel layout, no stage padding or max-width */
+.pa-shell.page-shell:has(.pa-form-builder-embed) {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.pa-shell:has(.pa-form-builder-embed) .pa-main-column {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pa-shell .pa-stage:has(.pa-form-builder-embed) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.pa-shell .pa-content-wrap:has(.pa-form-builder-embed) {
+  max-width: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pa-shell .pa-form-builder-embed {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
 .pa-shell .pa-dashboard-embed {
   display: flex;
   flex-direction: column;
