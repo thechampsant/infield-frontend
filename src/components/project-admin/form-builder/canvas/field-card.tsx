@@ -360,6 +360,10 @@ export function FieldCard({
         </div>
       )}
 
+      {field.type === "divider" && <hr style={{ border: 0, borderTop: "1px solid #94a3b8", marginTop: 10 }} />}
+      {field.type === "info-label" && <p style={{ whiteSpace: "pre-wrap" }}>{field.content}</p>}
+      {field.type === "toggle" && <p>{field.toggleOnLabel} / {field.toggleOffLabel}</p>}
+      {field.type === "calculation" && <p>{field.formula}</p>}
       {/* Mock input preview */}
       {mockPlaceholder && (
         <div

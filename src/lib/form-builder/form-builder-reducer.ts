@@ -4,6 +4,7 @@ import type {
   FormField,
   ComponentType,
 } from "./types";
+import { newDataSource } from "./component-settings";
 import { getComponentDefinition } from "./constants";
 import { isValidDropParent, moveField } from "./drag-drop";
 import { DEFAULT_FILE_FIELD_CONFIG } from "@/lib/udf/file-field-config";
@@ -59,14 +60,15 @@ function createDefaultField(
     mappingParentField: "",
 
     // Data Source
-    dataSource: null,
+    dataSource: componentType === "list-view" ? newDataSource("table") :
+      componentType === "dependent-dropdown" ? newDataSource("hierarchy") : null,
 
     // Formula
     formula: "",
     formulaResultFormat: "number",
 
     // Layout-specific
-    sectionLabel: componentType === "section-group" ? "Section" : "",
+    sectionLabel: componentType === "section-group" ? label : "",
     addMoreLabel: componentType === "add-more-block" ? "Add More" : "",
     addMoreMin: 1,
     addMoreMax: 5,

@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { X, MousePointerClick } from "lucide-react";
 import { useFormBuilder } from "@/lib/form-builder/form-builder-context";
 import { getComponentDefinition } from "@/lib/form-builder/constants";
 import type { FormField } from "@/lib/form-builder/types";
+import { ComponentSettings } from "./component-settings";
+import { RuleSettings } from "./rule-settings";
+import { DataSettings, OptionSettings } from "./data-settings";
+import { canvasFieldOrder } from "@/lib/form-builder/component-settings";
 import { FileFieldSettings } from "@/components/udf/file-field-settings";
 import { udfConfigService } from "@/lib/api";
 import type { UdfDataSourceDefinition, UdfSourcePreviewItem, UdfDatasourceFilterModesResponse } from "@/lib/api";
@@ -36,32 +40,6 @@ const colors = {
   duplicateBorder: "#e2e8f0",
   duplicateText: "#0f172a",
 };
-
-// ─── Debounce Hook ────────────────────────────────────────────────────────
-
-function useDebouncedDispatch(
-  dispatch: React.Dispatch<import("@/lib/form-builder/types").FormBuilderAction>,
-  fieldId: string,
-  delay: number
-) {
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
-  }, []);
-
-  return useCallback(
-    (changes: Partial<FormField>) => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      timeoutRef.current = setTimeout(() => {
-        dispatch({ type: "UPDATE_FIELD", fieldId, changes });
-      }, delay);
-    },
-    [dispatch, fieldId, delay]
-  );
-}
 
 // ─── Empty State ──────────────────────────────────────────────────────────
 
@@ -542,10 +520,6 @@ function InspectorContent({
   const { state, dispatch } = useFormBuilder();
   const definition = getComponentDefinition(field.type);
 
-  // Local state for debounced text inputs
-  const [label, setLabel] = useState(field.label);
-  const [helpText, setHelpText] = useState(field.helpText);
-
   // Data sources state (for API Select and Cascading Select)
   const [sources, setSources] = useState<UdfDataSourceDefinition[]>([]);
   const [sourcesLoading, setSourcesLoading] = useState(false);
@@ -554,14 +528,11 @@ function InspectorContent({
   const [filterModes, setFilterModes] = useState<UdfDatasourceFilterModesResponse | null>(null);
   const [filterModesLoading, setFilterModesLoading] = useState(false);
 
-  // Load available data sources when field type is api-select or cascading-select
+  const isApiSelectType = field.type === "api-select" || (field.type === "list-view" && field.dataSource?.mode === "linked");
+  const isCascadingType = field.type === "cascading-select" || (field.type === "dependent-dropdown" && field.dataSource?.mode === "linked");
+
   useEffect(() => {
-    const needsSources =
-      field.type === "api-select" ||
-      field.type === "list-view" ||
-      field.type === "cascading-select" ||
-      field.type === "dependent-dropdown";
-    if (!needsSources) return;
+    if (!isApiSelectType && !isCascadingType) return;
     let cancelled = false;
     setSourcesLoading(true);
     udfConfigService.getSources().then((list) => {
@@ -572,11 +543,11 @@ function InspectorContent({
       if (!cancelled) setSourcesLoading(false);
     });
     return () => { cancelled = true; };
-  }, [field.type]);
+  }, [isApiSelectType, isCascadingType]);
 
   // Load filter modes when data source changes
   useEffect(() => {
-    const sourceKey = field.dataSource?.customName ?? "";
+    const sourceKey = field.dataSource?.mode && field.dataSource.mode !== "linked" ? "" : field.dataSource?.customName ?? "";
     if (!sourceKey) {
       setFilterModes(null);
       return;
@@ -591,26 +562,7 @@ function InspectorContent({
       if (!cancelled) setFilterModesLoading(false);
     });
     return () => { cancelled = true; };
-  }, [field.dataSource?.customName]);
-
-  // Sync local state when field changes
-  useEffect(() => {
-    setLabel(field.label);
-    setHelpText(field.helpText);
-  }, [field.id, field.label, field.helpText]);
-
-  // Debounced dispatch for text inputs
-  const debouncedUpdate = useDebouncedDispatch(dispatch, field.id, 300);
-
-  const handleLabelChange = (value: string) => {
-    setLabel(value);
-    debouncedUpdate({ label: value });
-  };
-
-  const handleHelpTextChange = (value: string) => {
-    setHelpText(value);
-    debouncedUpdate({ helpText: value });
-  };
+  }, [field.dataSource?.customName, field.dataSource?.mode]);
 
   // Immediate dispatch for non-text changes
   const updateField = (changes: Partial<FormField>) => {
@@ -639,9 +591,9 @@ function InspectorContent({
   const isImageType = field.type === "image-capture";
   const isFileUploadType = field.type === "file-upload";
   const isDateType = field.type === "date-picker";
-  const isRatingType = field.type === "rating";
-  const isApiSelectType = field.type === "api-select" || field.type === "list-view";
-  const isCascadingType = field.type === "cascading-select" || field.type === "dependent-dropdown";
+  const fields = state.configurations.find(c => c.id === state.activeConfigId)?.fields ?? [];
+  const ordered = canvasFieldOrder(fields);
+  const previous = ordered.slice(0, ordered.findIndex(f => f.id === field.id)).filter(f => !LAYOUT_FIELD_TYPES.has(f.type) && f.type !== "conditional-logic");
   const isRepeatableType = field.type === "repeatable-group";
   const hasOptions = ["dropdown", "multi-select", "radio", "checkbox"].includes(
     field.type
@@ -722,17 +674,22 @@ function InspectorContent({
         <SectionHeader title="Field" />
         <InspectorInput
           label="Label"
-          value={label}
-          onChange={handleLabelChange}
+          value={field.label}
+          onChange={label => updateField(field.type === "section-group" ? { label, sectionLabel: label } : { label })}
           required
         />
         <InspectorInput
           label="Help text"
-          value={helpText}
-          onChange={handleHelpTextChange}
+          value={field.helpText}
+          onChange={helpText => updateField({ helpText })}
           description="Shown below label & as placeholder"
         />
 
+        <ComponentSettings field={field} update={updateField} fields={fields} />
+        {field.type === "conditional-logic" && <RuleSettings label="Match all conditions" candidates={previous}
+          rules={field.conditionRules} onChange={conditionRules => updateField({ conditionRules })} />}
+        {(field.type === "dependent-dropdown" || field.type === "list-view") &&
+          <DataSettings field={field} update={updateField} />}
         {/* VISIBILITY Section */}
         <SectionHeader title="Visibility" />
         <PillToggle
@@ -753,10 +710,7 @@ function InspectorContent({
         {field.visibility === "conditional" && (
           <VisibilityDependOnEditor
             field={field}
-            siblingFields={
-              state.configurations.find((c) => c.id === state.activeConfigId)
-                ?.fields ?? []
-            }
+            siblingFields={previous}
             onChange={(visibilityRules) => updateField({ visibilityRules })}
           />
         )}
@@ -821,6 +775,8 @@ function InspectorContent({
           }
         />
 
+        {field.required === "conditional" && <RuleSettings label="Required when all rules match" candidates={previous}
+          rules={field.requiredRules} onChange={requiredRules => updateField({ requiredRules })} />}
         {/* Type-specific validation inputs */}
         {isTextType && (
           <>
@@ -1055,21 +1011,6 @@ function InspectorContent({
               }
             />
           </div>
-        )}
-        {isRatingType && (
-          <InspectorInput
-            label="Max stars"
-            value={field.typeConfig.maxStars ?? ""}
-            type="number"
-            onChange={(v) =>
-              updateField({
-                typeConfig: {
-                  ...field.typeConfig,
-                  maxStars: v ? Number(v) : undefined,
-                },
-              })
-            }
-          />
         )}
         {isDateType && (
           <>
@@ -1792,15 +1733,18 @@ function InspectorContent({
                 { label: "Manual", value: "manual" },
                 { label: "Excel", value: "excel" },
                 { label: "Master", value: "from-master" },
+                { label: "Mapping", value: "from-mapping" },
               ]}
               value={field.optionsSource ?? "manual"}
               onChange={(value) =>
                 updateField({
-                  optionsSource: value as "manual" | "excel" | "from-master",
+                  optionsSource: value as FormField["optionsSource"],
+                  ...(value === "from-mapping" || value === "from-master" ? { masterEntity: "", displayColumns: [], masterField: "" } : {}),
                 })
               }
             />
 
+            <OptionSettings field={field} update={updateField} />
             {/* Manual options editor */}
             {(field.optionsSource === "manual" || !field.optionsSource) && (
               <div style={{ padding: "8px 16px" }}>
@@ -2005,5 +1949,5 @@ export function FieldInspector() {
     .sort((a, b) => a.order - b.order);
   const fieldIndex = topLevelFields.findIndex((f) => f.id === selectedField.id);
 
-  return <InspectorContent field={selectedField} fieldIndex={fieldIndex} />;
+  return <InspectorContent key={selectedField.id} field={selectedField} fieldIndex={fieldIndex} />;
 }

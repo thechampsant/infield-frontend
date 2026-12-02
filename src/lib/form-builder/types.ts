@@ -98,6 +98,9 @@ export type OptionsSourceType = "manual" | "excel" | "from-master" | "from-mappi
 export interface DataSourceConfig {
   source: "product-master" | "store-master" | "custom";
   customName: string;
+  mode?: "hierarchy" | "table" | "linked";
+  headers?: string[];
+  rows?: string[][];
   chainLevels: string[]; // For dependent dropdown
   filterColumns: string[]; // For list view
   readOnlyColumns: string[]; // For list view
@@ -120,6 +123,10 @@ export interface TypeSpecificConfig {
   minValue?: number;
   maxValue?: number;
   decimals?: number;
+  allowDecimals?: boolean;
+  accuracyMeters?: number;
+  countryCode?: string;
+  barcodeMaster?: string;
   isMobileNumber?: boolean;
 
   // Signature
@@ -191,11 +198,14 @@ export interface FormField {
   required: "no" | "always" | "conditional";
   requiredRules: ConditionRule[];
   typeConfig: TypeSpecificConfig;
+  nativeConfig?: Record<string, unknown>;
 
   // Options (for dropdown, multi-select, radio, checkbox)
   optionsSource: OptionsSourceType | null;
   manualOptions: string[];
   excelOptionsCount: number;
+  excelOptions?: string[];
+  displayColumns?: string[];
   masterEntity: string;
   masterField: string;
   mappingParentField: string;
@@ -208,6 +218,7 @@ export interface FormField {
   formulaResultFormat: "number" | "currency" | "percentage";
 
   // Layout-specific
+  content?: string;
   sectionLabel: string; // Section Group header
   addMoreLabel: string; // Add More button label
   addMoreMin: number;

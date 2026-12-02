@@ -23,12 +23,7 @@ export function AddMoreBlockContainer({
   children,
   onClick,
 }: AddMoreBlockContainerProps) {
-  const blockLabel =
-    field.addMoreLabel && field.addMoreLabel.trim()
-      ? field.addMoreLabel
-      : field.label && field.label.trim()
-        ? field.label
-        : "Untitled Block";
+  const blockLabel = field.label.trim() || "Untitled Block";
 
   const buttonLabel =
     field.addMoreLabel && field.addMoreLabel.trim()

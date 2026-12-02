@@ -224,6 +224,10 @@ export const formBuilderService = {
         oldToNewId.set(orig.id, cloned.fields[i].id);
       });
       for (const field of cloned.fields) {
+        if (field.type === "calculation") {
+          field.formula = field.formula.replace(/\{([^{}]+)\}/g, (reference, id: string) =>
+            oldToNewId.has(id) ? `{${oldToNewId.get(id)}}` : reference);
+        }
         if (field.type !== "cascading-select" && field.type !== "dependent-dropdown") continue;
         const levels = field.dataSource?.chainLevels;
         if (levels?.length) levels[0] = oldToNewId.get(levels[0]) ?? levels[0];
@@ -572,18 +576,19 @@ export const formBuilderService = {
    * Used by "Save & Publish" buttons.
    */
   async saveSchemaAndPublish(configId: string, fields: FormField[]): Promise<PublishResult> {
+    const schemaPayload = mapFieldsToSaveSchemaPayload(fields);
     if (USE_MOCK_API) {
-      await delay();
-      return { status: "published", errors: [], warnings: [], publishedAt: new Date().toISOString() };
+      await this.updateConfiguration(configId, { fields: structuredClone(fields) });
+      return this.publishConfiguration(configId);
     }
 
     // Step 1: Save all fields in bulk
-    const schemaPayload = mapFieldsToSaveSchemaPayload(fields);
     await formBuilderApi.saveSchema(configId, schemaPayload);
 
     // Step 2: Publish (ignore "no draft changes" error — schema save is the main operation)
     try {
       const result = await formBuilderApi.publish(configId);
+      if (result.status === "failed") throw new Error(result.errors.map(error => error.message).join("\n") || "Publish failed");
       return {
         status: result.status,
         errors: result.errors ?? [],
