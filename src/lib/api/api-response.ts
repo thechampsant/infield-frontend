@@ -62,6 +62,14 @@ export function getApiErrorMessage(
                   .filter((item): item is string => typeof item === "string")
                   .join(". ");
               }
+              if (entry && typeof entry === "object") {
+                const detail = entry as Record<string, unknown>;
+                if (typeof detail.message === "string" && detail.message.trim()) {
+                  return typeof detail.field === "string" && detail.field.trim()
+                    ? `${detail.field}: ${detail.message}`
+                    : detail.message;
+                }
+              }
               return "";
             })
             .filter(Boolean)
