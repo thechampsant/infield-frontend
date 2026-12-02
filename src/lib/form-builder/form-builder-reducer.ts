@@ -5,6 +5,7 @@ import type {
   ComponentType,
 } from "./types";
 import { getComponentDefinition } from "./constants";
+import { isValidDropParent, moveField } from "./drag-drop";
 import { DEFAULT_FILE_FIELD_CONFIG } from "@/lib/udf/file-field-config";
 
 // ─── Constants ────────────────────────────────────────────────────────────
@@ -193,6 +194,10 @@ export function formBuilderReducer(
   switch (action.type) {
     case "ADD_FIELD": {
       const currentFields = getActiveFields(state);
+      // Only into real containers, and no container-in-container
+      if (!isValidDropParent(currentFields, action.componentType, action.parentId ?? null)) {
+        return state;
+      }
       const { undoStack, redoStack } = pushUndo(state, currentFields);
 
       // Determine insertion position
@@ -332,27 +337,18 @@ export function formBuilderReducer(
 
     case "MOVE_FIELD": {
       const currentFields = getActiveFields(state);
-      const { undoStack, redoStack } = pushUndo(state, currentFields);
-
-      const fieldToMove = currentFields.find(
-        (f) => f.id === action.fieldId
+      // toIndex is a drop slot in the list as rendered (see moveField)
+      const movedFields = moveField(
+        currentFields,
+        action.fieldId,
+        action.toParentId,
+        action.toIndex
       );
-      if (!fieldToMove) return state;
+      // Invalid or no-op move — don't record an undo step
+      if (!movedFields) return state;
 
-      // Update the field's parentId and order
-      const updatedFields = currentFields.map((f) => {
-        if (f.id === action.fieldId) {
-          return {
-            ...f,
-            parentId: action.toParentId,
-            order: action.toIndex,
-          };
-        }
-        return f;
-      });
-
-      const allFields = renumberFields(updatedFields);
-      const configurations = updateActiveConfigFields(state, allFields);
+      const { undoStack, redoStack } = pushUndo(state, currentFields);
+      const configurations = updateActiveConfigFields(state, movedFields);
 
       return {
         ...state,

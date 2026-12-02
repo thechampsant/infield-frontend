@@ -267,6 +267,7 @@ export type FormBuilderAction =
   | { type: "ADD_API_FIELD"; field: FormField }
   | { type: "DELETE_FIELD"; fieldId: string }
   | { type: "DUPLICATE_FIELD"; fieldId: string }
+  /** toIndex = drop slot in the target list as rendered, moved field included (0 = top) */
   | { type: "MOVE_FIELD"; fieldId: string; toIndex: number; toParentId: string | null }
   | { type: "UPDATE_FIELD"; fieldId: string; changes: Partial<FormField> }
   | { type: "SELECT_FIELD"; fieldId: string | null }

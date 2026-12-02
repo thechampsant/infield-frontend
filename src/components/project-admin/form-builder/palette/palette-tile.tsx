@@ -1,6 +1,9 @@
 "use client";
 
 import type { ComponentDefinition } from "@/lib/form-builder/types";
+import { useFormBuilder } from "@/lib/form-builder/form-builder-context";
+import { DRAG_MIME } from "@/lib/form-builder/drag-drop";
+import { startDrag } from "../canvas/drop-zone";
 import {
   Type,
   AlignLeft,
@@ -88,12 +91,32 @@ export interface PaletteTileProps {
 export function PaletteTile({ component, onClick }: PaletteTileProps) {
   const IconComponent = ICON_MAP[component.icon];
   const colors = ACCENT_COLORS[component.accent] ?? ACCENT_COLORS.gray;
+  const { dispatch } = useFormBuilder();
 
   return (
-    <button
-      type="button"
+    // div, not <button>: Firefox won't start a native drag from a button
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      title={component.description}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData(DRAG_MIME, component.type);
+        startDrag(dispatch, {
+          type: "palette",
+          componentType: component.type,
+          overDropZoneId: null,
+        });
+      }}
+      onDragEnd={() => dispatch({ type: "SET_DRAG_STATE", dragState: null })}
+      title={`${component.description} — click or drag to add`}
       aria-label={`Add ${component.name} component`}
       style={{
         display: "flex",
@@ -107,7 +130,8 @@ export function PaletteTile({ component, onClick }: PaletteTileProps) {
         borderRadius: 8,
         border: "1px solid #e2e8f0",
         background: "#ffffff",
-        cursor: "pointer",
+        cursor: "grab",
+        userSelect: "none",
         textAlign: "left",
         transition: "border-color .15s, box-shadow .15s",
       }}
@@ -151,6 +175,6 @@ export function PaletteTile({ component, onClick }: PaletteTileProps) {
       >
         {component.name}
       </span>
-    </button>
+    </div>
   );
 }

@@ -1,12 +1,15 @@
 "use client";
 
+import { Fragment } from "react";
 import { Plus } from "lucide-react";
 import { useFormBuilder } from "@/lib/form-builder/form-builder-context";
 import { FieldCard } from "./field-card";
 import { SectionGroupContainer } from "./section-group-container";
 import { AddMoreBlockContainer } from "./add-more-block-container";
+import { DropZone, useCanvasDnd } from "./drop-zone";
 import type { FormField } from "@/lib/form-builder/types";
 import { countFormFields } from "@/lib/form-builder/field-count";
+import { dropZoneId } from "@/lib/form-builder/drag-drop";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -114,10 +117,66 @@ function FormHeaderCard({
   );
 }
 
+// ─── CanvasItem — drop targeting on a card ────────────────────────────────
+
+/**
+ * Wraps one canvas item. Dragging over its top half targets the slot above
+ * it, bottom half the slot below — so drops don't need to hit the 10px gap.
+ * Nested items handle their own events first (stopPropagation); a drag that
+ * can't land in this list (e.g. a section over another section's children)
+ * bubbles up to the parent item instead.
+ */
+function CanvasItem({
+  field,
+  parentId,
+  index,
+  children,
+}: {
+  field: FormField;
+  parentId: string | null;
+  index: number;
+  children: React.ReactNode;
+}) {
+  const dnd = useCanvasDnd();
+  const droppable = dnd.canDropAt(parentId);
+  const isBeingDragged = dnd.drag?.type === "reorder" && dnd.drag.fieldId === field.id;
+
+  const slotFor = (e: React.DragEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return e.clientY < rect.top + rect.height / 2 ? index : index + 1;
+  };
+
+  return (
+    <div
+      data-fb-item={field.id}
+      onDragOver={(e) => {
+        if (!droppable) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = dnd.dropEffect;
+        dnd.hover(dropZoneId(parentId, slotFor(e)));
+      }}
+      onDrop={(e) => {
+        if (!droppable) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dnd.drop(parentId, slotFor(e));
+      }}
+      style={{
+        opacity: isBeingDragged ? 0.4 : 1,
+        transition: "opacity .15s",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 // ─── FormCanvas Component ─────────────────────────────────────────────────
 
 export function FormCanvas() {
   const { state, dispatch } = useFormBuilder();
+  const dnd = useCanvasDnd();
 
   // Derive active configuration and its top-level fields
   const activeConfig = state.configurations.find(
@@ -159,183 +218,100 @@ export function FormCanvas() {
     return "Editable";
   };
 
-  // Empty state
-  if (topLevelFields.length === 0) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          height: "100%",
-          padding: 48,
-          gap: 16,
-        }}
-      >
-        <div
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: "50%",
-            background: "#dcfce7",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Plus size={24} color="#22c55e" />
-        </div>
-        <p
-          style={{
-            fontSize: 14,
-            fontWeight: 600,
-            color: "#94a3b8",
-            margin: 0,
-          }}
-        >
-          No fields yet
-        </p>
-        <p
-          style={{
-            fontSize: 12,
-            color: "#94a3b8",
-            margin: 0,
-            textAlign: "center",
-            lineHeight: 1.5,
-          }}
-        >
-          Click a component from the palette to add your first field.
-        </p>
-      </div>
-    );
-  }
-
   const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget) {
       dispatch({ type: "SELECT_FIELD", fieldId: null });
     }
   };
 
-  // Render a field — either as a container or a simple field card
-  const renderField = (field: FormField) => {
+  const renderLeaf = (field: FormField) => (
+    <FieldCard
+      field={field}
+      questionNumber={questionNumberMap.get(field.id) ?? 0}
+      isSelected={state.selectedFieldId === field.id}
+      onClick={() => handleFieldClick(field.id)}
+      onDuplicate={() => dispatch({ type: "DUPLICATE_FIELD", fieldId: field.id })}
+      onDelete={() => handleDeleteField(field.id)}
+    />
+  );
+
+  /** A list of items with a drop zone in every gap (or one target when empty) */
+  const renderList = (
+    items: FormField[],
+    parentId: string | null,
+    renderItem: (field: FormField) => React.ReactNode,
+    emptyLabel: string
+  ) => {
+    if (items.length === 0) {
+      return <DropZone parentId={parentId} index={0} emptyLabel={emptyLabel} />;
+    }
+    return (
+      <>
+        <DropZone parentId={parentId} index={0} />
+        {items.map((item, i) => (
+          <Fragment key={item.id}>
+            <CanvasItem field={item} parentId={parentId} index={i}>
+              {renderItem(item)}
+            </CanvasItem>
+            <DropZone parentId={parentId} index={i + 1} />
+          </Fragment>
+        ))}
+      </>
+    );
+  };
+
+  // Render a top-level item — a container with its children, or a field card
+  const renderTopLevel = (field: FormField) => {
     const questionNumber = questionNumberMap.get(field.id) ?? 0;
 
     if (field.type === "section-group") {
-      const children = getChildFields(field.id);
       return (
         <SectionGroupContainer
-          key={field.id}
           field={field}
           questionNumber={questionNumber}
           isSelected={state.selectedFieldId === field.id}
           onClick={() => handleFieldClick(field.id)}
         >
-          {children.length > 0 ? (
-            children.map((child) => (
-              <FieldCard
-                key={child.id}
-                field={child}
-                questionNumber={questionNumberMap.get(child.id) ?? 0}
-                isSelected={state.selectedFieldId === child.id}
-                onClick={() => handleFieldClick(child.id)}
-                onDuplicate={() =>
-                  dispatch({ type: "DUPLICATE_FIELD", fieldId: child.id })
-                }
-                onDelete={() =>
-                  handleDeleteField(child.id)
-                }
-              />
-            ))
-          ) : (
-            <div
-              style={{
-                padding: "16px",
-                textAlign: "center",
-                fontSize: 12,
-                color: "#94a3b8",
-                border: "2px dashed #86efac",
-                borderRadius: 8,
-              }}
-            >
-              Drop fields here
-            </div>
-          )}
+          {renderList(getChildFields(field.id), field.id, renderLeaf, "Drop fields here")}
         </SectionGroupContainer>
       );
     }
 
     if (field.type === "add-more-block") {
-      const children = getChildFields(field.id);
       return (
         <AddMoreBlockContainer
-          key={field.id}
           field={field}
           questionNumber={questionNumber}
           isSelected={state.selectedFieldId === field.id}
           onClick={() => handleFieldClick(field.id)}
         >
-          {children.length > 0 ? (
-            children.map((child) => (
-              <FieldCard
-                key={child.id}
-                field={child}
-                questionNumber={questionNumberMap.get(child.id) ?? 0}
-                isSelected={state.selectedFieldId === child.id}
-                onClick={() => handleFieldClick(child.id)}
-                onDuplicate={() =>
-                  dispatch({ type: "DUPLICATE_FIELD", fieldId: child.id })
-                }
-                onDelete={() =>
-                  handleDeleteField(child.id)
-                }
-              />
-            ))
-          ) : (
-            <div
-              style={{
-                padding: "16px",
-                textAlign: "center",
-                fontSize: 12,
-                color: "#94a3b8",
-                border: "2px dashed #e2e8f0",
-                borderRadius: 8,
-              }}
-            >
-              Drop fields here
-            </div>
+          {renderList(
+            getChildFields(field.id),
+            field.id,
+            renderLeaf,
+            "Drop fields here — they repeat per entry"
           )}
         </AddMoreBlockContainer>
       );
     }
 
-    // Regular field card
-    return (
-      <FieldCard
-        key={field.id}
-        field={field}
-        questionNumber={questionNumber}
-        isSelected={state.selectedFieldId === field.id}
-        onClick={() => handleFieldClick(field.id)}
-        onDuplicate={() =>
-          dispatch({ type: "DUPLICATE_FIELD", fieldId: field.id })
-        }
-        onDelete={() =>
-          handleDeleteField(field.id)
-        }
-      />
-    );
+    return renderLeaf(field);
   };
 
   return (
     <div
       onClick={handleCanvasClick}
+      onDragLeave={(e) => {
+        // Drag left the canvas entirely — drop the highlight so it doesn't look armed
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dnd.hover(null);
+      }}
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: 10,
+        // Spacing between items comes from the DropZones
         padding: 24,
         maxWidth: 720,
+        minHeight: "100%",
         margin: "0 auto",
       }}
     >
@@ -348,7 +324,12 @@ export function FormCanvas() {
       />
 
       {/* Field cards */}
-      {topLevelFields.map(renderField)}
+      {renderList(
+        topLevelFields,
+        null,
+        renderTopLevel,
+        "No fields yet — click or drag a component from the left"
+      )}
 
       {/* Add field prompt at bottom */}
       <button

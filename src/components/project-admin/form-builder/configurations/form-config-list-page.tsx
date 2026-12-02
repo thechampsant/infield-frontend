@@ -318,6 +318,7 @@ export function FormConfigListPage() {
       {/* Settings Modal */}
       {settingsTarget && (
         <ConfigSettingsModal
+          key={settingsTarget.id}
           config={settingsTarget}
           open={!!settingsTargetId}
           onClose={() => setSettingsTargetId(null)}

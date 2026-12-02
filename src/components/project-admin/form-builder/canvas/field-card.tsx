@@ -3,6 +3,7 @@
 import { Copy, Trash2 } from "lucide-react";
 import type { FormField } from "@/lib/form-builder/types";
 import { getComponentDefinition } from "@/lib/form-builder/constants";
+import { DragHandle } from "./drag-handle";
 
 // ─── Color mapping for type badges ────────────────────────────────────────
 
@@ -270,6 +271,8 @@ export function FieldCard({
           paddingRight: 56, // reserve space for action buttons
         }}
       >
+        <DragHandle fieldId={field.id} label={field.label || "Untitled Field"} />
+
         {/* Question number badge */}
         <span
           style={{
