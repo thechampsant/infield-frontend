@@ -653,11 +653,12 @@ export function mapApiConfigToFrontend(
 }
 
 /**
- * Maps config-only data to a FormConfiguration with empty fields.
- * Used for list views where fields aren't fetched.
+ * Maps a list-endpoint config to a FormConfiguration.
+ * Uses embedded fields when the list response includes them (needed for the
+ * card's field count); otherwise fields stay empty.
  */
 export function mapApiConfigToFrontendListItem(apiConfig: ApiFormConfig): FormConfiguration {
-  return mapApiConfigToFrontend(apiConfig, []);
+  return mapApiConfigToFrontend(apiConfig, apiConfig.fields ?? []);
 }
 
 // ─── Settings Payload Builder ─────────────────────────────────────────────

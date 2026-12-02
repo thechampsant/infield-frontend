@@ -6,6 +6,7 @@ import { FieldCard } from "./field-card";
 import { SectionGroupContainer } from "./section-group-container";
 import { AddMoreBlockContainer } from "./add-more-block-container";
 import type { FormField } from "@/lib/form-builder/types";
+import { countFormFields } from "@/lib/form-builder/field-count";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -341,7 +342,7 @@ export function FormCanvas() {
       {/* Form header card */}
       <FormHeaderCard
         formName={activeConfig?.name ?? "Untitled Form"}
-        fieldCount={allFields.length}
+        fieldCount={countFormFields(allFields)}
         designations={activeConfig?.designations ?? []}
         editBadgeText={getEditBadgeText()}
       />

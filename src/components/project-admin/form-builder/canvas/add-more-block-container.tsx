@@ -34,6 +34,9 @@ export function AddMoreBlockContainer({
       ? field.addMoreLabel
       : "Add More";
 
+  // Per-side borders only — mixing `border` with `borderLeft` makes React warn on rerender
+  const edge = isSelected ? "2px solid #3b82f6" : "1px solid #e2e8f0";
+
   return (
     <div
       role="group"
@@ -45,9 +48,9 @@ export function AddMoreBlockContainer({
       }}
       style={{
         borderRadius: 10,
-        border: isSelected
-          ? "2px solid #3b82f6"
-          : "1px solid #e2e8f0",
+        borderTop: edge,
+        borderRight: edge,
+        borderBottom: edge,
         borderLeft: "4px solid #f59e0b",
         background: isSelected
           ? "#dbeafe"

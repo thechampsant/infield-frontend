@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formBuilderService } from "@/lib/form-builder/form-builder-service";
+import { designationService } from "@/lib/api/designation-service";
 import type { FormConfiguration } from "@/lib/form-builder/types";
 import { projectAdminBase } from "@/lib/nav/nav";
 import { useProjectContext } from "@/lib/project-admin/project-context";
@@ -26,6 +27,8 @@ export function FormConfigListPage() {
   const [creating, setCreating] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [settingsTargetId, setSettingsTargetId] = useState<string | null>(null);
+  // Configs store designation ids; cards need names
+  const [designationNames, setDesignationNames] = useState<Record<string, string>>({});
 
   const deleteTarget = deleteTargetId
     ? configurations.find((c) => c.id === deleteTargetId) ?? null
@@ -71,6 +74,24 @@ export function FormConfigListPage() {
     if (ctxLoading || !projectId) return;
     load();
   }, [ctxLoading, projectId, load]);
+
+  useEffect(() => {
+    if (ctxLoading || !projectId) return;
+    let cancelled = false;
+    designationService
+      .listByProject(projectId)
+      .then((list) => {
+        if (!cancelled) {
+          setDesignationNames(Object.fromEntries(list.map((d) => [d.id, d.name])));
+        }
+      })
+      .catch(() => {
+        // Non-blocking: cards fall back to the raw designation value
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ctxLoading, projectId]);
 
   const handleAddNew = async () => {
     if (!projectId || creating) return;
@@ -187,12 +208,20 @@ export function FormConfigListPage() {
                   }
                 }}
                 onDelete={() => {
+                  if (configurations.length <= 1) {
+                    setToast({
+                      message: "Need at least one form configuration.",
+                      type: "error",
+                    });
+                    return;
+                  }
                   setDeleteTargetId(config.id);
                 }}
                 onClick={() => {
                   router.push(`${base}/form-builder/${config.id}`);
                 }}
                 isDeleteDisabled={configurations.length <= 1}
+                designationNames={designationNames}
               />
             ))}
           </div>

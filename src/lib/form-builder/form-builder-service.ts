@@ -116,7 +116,10 @@ export interface PublishResult {
 export const formBuilderService = {
   /**
    * Get all form configurations for a project (list page).
-   * Does NOT fetch fields — returns configs with empty fields array.
+   * Fields are needed for the card's field count: uses fields embedded in the
+   * list response when present, otherwise fetches each config's fields in
+   * parallel. A failed field fetch degrades that card to 0 fields rather than
+   * failing the whole list.
    */
   async getConfigurations(projectId: string): Promise<FormConfiguration[]> {
     if (USE_MOCK_API) {
@@ -125,7 +128,13 @@ export const formBuilderService = {
     }
 
     const apiConfigs = await formBuilderApi.listConfigs(projectId);
-    return apiConfigs.map(mapApiConfigToFrontendListItem);
+    return Promise.all(
+      apiConfigs.map(async (apiConfig) => {
+        if (apiConfig.fields) return mapApiConfigToFrontendListItem(apiConfig);
+        const fields = await formBuilderApi.getFields(apiConfig._id).catch(() => []);
+        return mapApiConfigToFrontend(apiConfig, fields);
+      })
+    );
   },
 
   /**
@@ -214,6 +223,11 @@ export const formBuilderService = {
       source.fields.forEach((orig, i) => {
         oldToNewId.set(orig.id, cloned.fields[i].id);
       });
+      for (const field of cloned.fields) {
+        if (field.type !== "cascading-select" && field.type !== "dependent-dropdown") continue;
+        const levels = field.dataSource?.chainLevels;
+        if (levels?.length) levels[0] = oldToNewId.get(levels[0]) ?? levels[0];
+      }
       cloned.fields = cloned.fields.map((field) => ({
         ...field,
         parentId: field.parentId ? (oldToNewId.get(field.parentId) ?? field.parentId) : null,

@@ -173,10 +173,11 @@ export function FieldCard({
         gap: 6,
         padding: "12px 16px",
         borderRadius: 10,
-        border: isSelected
-          ? "2px solid #22c55e"
-          : "1px solid #e2e8f0",
-        borderLeft: isSelected ? "4px solid #22c55e" : undefined,
+        // Per-side borders only — mixing `border` with `borderLeft` makes React warn on rerender
+        borderTop: isSelected ? "2px solid #22c55e" : "1px solid #e2e8f0",
+        borderRight: isSelected ? "2px solid #22c55e" : "1px solid #e2e8f0",
+        borderBottom: isSelected ? "2px solid #22c55e" : "1px solid #e2e8f0",
+        borderLeft: isSelected ? "4px solid #22c55e" : "1px solid #e2e8f0",
         background: isSelected ? "#f0fdf4" : "#ffffff",
         cursor: "pointer",
         transition: "border-color .15s, background .15s, box-shadow .15s",

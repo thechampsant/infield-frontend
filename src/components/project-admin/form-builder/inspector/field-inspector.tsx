@@ -258,7 +258,9 @@ function SegmentedControl({
                 padding: "7px 10px",
                 fontSize: 12,
                 fontWeight: 500,
-                border: "none",
+                borderTop: "none",
+                borderBottom: "none",
+                borderLeft: "none",
                 background: isActive
                   ? colors.segmentActiveBg
                   : colors.segmentInactiveBg,

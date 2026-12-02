@@ -2,6 +2,7 @@
 
 import { Settings, Copy, Trash2 } from "lucide-react";
 import type { FormConfiguration } from "@/lib/form-builder/types";
+import { formatFieldCount } from "@/lib/form-builder/field-count";
 
 export interface FormConfigCardProps {
   config: FormConfiguration;
@@ -10,7 +11,10 @@ export interface FormConfigCardProps {
   onClone: () => void;
   onDelete: () => void;
   onClick: () => void; // Navigate to workspace
+  /** Last remaining config — delete is shown muted; click still fires onDelete so the parent can explain why */
   isDeleteDisabled: boolean;
+  /** Designation id → name lookup; config.designations holds ids */
+  designationNames?: Record<string, string>;
 }
 
 export function FormConfigCard({
@@ -21,6 +25,7 @@ export function FormConfigCard({
   onDelete,
   onClick,
   isDeleteDisabled,
+  designationNames,
 }: FormConfigCardProps) {
   const displayNumber = index + 1;
   const truncatedName =
@@ -28,14 +33,16 @@ export function FormConfigCard({
       ? config.name.slice(0, 80) + "…"
       : config.name;
 
-  const designationsDisplay = getDesignationsDisplay(config.designations);
-  const fieldCount = config.fields.length;
+  const designationsDisplay = getDesignationsDisplay(
+    config.designations.map((id) => designationNames?.[id] ?? id)
+  );
+  const fieldCountText = formatFieldCount(config.fields);
   const editBadgeText = getEditBadgeText(config);
 
   // Subtitle format: "Designations · N fields"
   const subtitleParts: string[] = [];
   if (designationsDisplay) subtitleParts.push(designationsDisplay);
-  subtitleParts.push(`${fieldCount} ${fieldCount === 1 ? "field" : "fields"}`);
+  subtitleParts.push(fieldCountText);
   const subtitle = subtitleParts.join(" · ");
 
   return (
@@ -142,7 +149,7 @@ export function FormConfigCard({
           }
           onClick={onDelete}
           variant="danger"
-          disabled={isDeleteDisabled}
+          muted={isDeleteDisabled}
         >
           <Trash2 size={15} />
         </CardActionBtn>
@@ -186,12 +193,15 @@ function CardActionBtn({
   onClick,
   variant,
   disabled,
+  muted,
 }: {
   children: React.ReactNode;
   title: string;
   onClick: () => void;
   variant?: "danger";
   disabled?: boolean;
+  /** Looks disabled but stays clickable (so the parent can show why the action is blocked) */
+  muted?: boolean;
 }) {
   // Danger button has red background by default
   const isDanger = variant === "danger";
@@ -205,9 +215,9 @@ function CardActionBtn({
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    cursor: disabled ? "not-allowed" : "pointer",
+    cursor: disabled || muted ? "not-allowed" : "pointer",
     color: isDanger ? "#fff" : "#475569",
-    opacity: disabled ? 0.5 : 1,
+    opacity: disabled || muted ? 0.5 : 1,
     transition: "all .15s",
   };
 
@@ -239,13 +249,14 @@ function CardActionBtn({
       title={title}
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
+      aria-disabled={disabled || muted}
       style={baseStyle}
       onMouseEnter={(e) => {
-        if (disabled) return;
+        if (disabled || muted) return;
         Object.assign((e.currentTarget as HTMLElement).style, hoverStyle);
       }}
       onMouseLeave={(e) => {
-        if (disabled) return;
+        if (disabled || muted) return;
         Object.assign((e.currentTarget as HTMLElement).style, leaveStyle);
       }}
     >
