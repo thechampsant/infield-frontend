@@ -57,7 +57,8 @@ import { RejectionReasonsSection } from "@/components/approval/rejection-reasons
 import { ResubmissionAttemptsField } from "@/components/approval/resubmission-attempts-field";
 import { resubmissionAttemptsError } from "@/lib/approval/resubmission-attempts";
 import { validateRejectionReasons } from "@/lib/approval/rejection-reasons";
-import { LeaveAutoApprovalEditor } from "./leave-auto-approval-editor";
+import { LeavePolicyAutoApprovalEditor } from "./leave-policy-auto-approval-editor";
+import type { LeavePolicyAutoApprovalInput } from "@/lib/api/leave-config-service";
 import { SectionHeader, ToggleRow } from "./leave-config-controls";
 import { ApiError } from "@/lib/api/api-client";
 
@@ -316,9 +317,14 @@ function validateConfig(config: LeaveConfigDocument): string[] {
         if (!Number.isInteger(autoRules.monthlyThresholdDays) || autoRules.monthlyThresholdDays < 0 || autoRules.monthlyThresholdDays > 31) {
           errors.push(`${typeLabel}: monthly auto-approval threshold must be a whole number from 0 to 31.`);
         }
-        if (autoRules.enabled && (!leaveType.approvalWorkflow.isApprovalRequired || !leaveType.approvalWorkflow.levels.length)) {
+        if (!policy.monthlyAutoApproval && autoRules.enabled
+          && (!leaveType.approvalWorkflow.isApprovalRequired || !leaveType.approvalWorkflow.levels.length)) {
           errors.push(`${typeLabel}: auto-approval requires Approval Required and at least one approval level.`);
         }
+      }
+      if (leaveType._id && policy.monthlyAutoApproval?.enabledLeaveTypeIds.includes(leaveType._id)
+        && (!leaveType.approvalWorkflow.isApprovalRequired || !leaveType.approvalWorkflow.levels.length)) {
+        errors.push(`${typeLabel}: disable this type in Monthly Auto-Approval before removing its approval workflow.`);
       }
       if (leaveType.approvalWorkflow.isApprovalRequired) {
         for (const message of validateRejectionReasons(leaveType.approvalWorkflow.rejectionReasons)) {
@@ -741,30 +747,54 @@ export function LeaveConfigPage({
     setReconcileDate(localDateInputValue());
   }
 
-  async function handleBypassAction(action: "upload" | "template" | "remove", value?: File | string) {
-    if (!config || view.mode !== "type" || saving) return;
-    const { policyIndex, typeIndex } = view;
-    let working = config;
-    if (dirty || !working.policies[policyIndex]?._id || !working.policies[policyIndex]?.leaveTypes[typeIndex]?._id) {
-      const saved = await saveDraft({ silent: true });
-      if (!saved) return;
-      working = saved;
+  function applyPolicyAutoApproval(nextConfig: LeaveConfigDocument, policyId: string) {
+    const settings = nextConfig.policies.find((policy) => policy._id === policyId)?.monthlyAutoApproval;
+    if (!settings) return;
+    // These operations save one section. Keep any unrelated form edits.
+    const merge = (current: LeaveConfigDocument | null) => current?.projectId === nextConfig.projectId
+      ? {
+          ...current,
+          policies: current.policies.map((policy) =>
+            policy._id === policyId ? { ...policy, monthlyAutoApproval: settings } : policy),
+        }
+      : current;
+    setConfig(merge);
+    setSavedConfig(merge);
+    setValidationErrors([]);
+  }
+
+  async function handleSavePolicyAutoApproval(settings: LeavePolicyAutoApprovalInput) {
+    if (view.mode !== "policy" || saving || activating) return;
+    const policyId = config?.policies[view.policyIndex]?._id;
+    if (!policyId) return;
+    setSaving(true);
+    try {
+      const response = await leaveConfigService.savePolicyAutoApproval(projectId, policyId, settings);
+      applyPolicyAutoApproval(response.config, policyId);
+      setToast({ type: "success", message: "Monthly auto-approval settings saved." });
+    } catch (error) {
+      setToast({ type: "error", message: formatApiError(error, "Failed to save monthly auto-approval settings") });
+    } finally {
+      setSaving(false);
     }
-    const policy = working.policies[policyIndex];
-    const type = policy?.leaveTypes[typeIndex];
-    if (!policy?._id || !type?._id) return;
+  }
+
+  async function handleBypassAction(action: "upload" | "template" | "remove", value?: File | string) {
+    if (view.mode !== "policy" || saving || activating) return;
+    const policyId = config?.policies[view.policyIndex]?._id;
+    if (!policyId) return;
     setSaving(true);
     try {
       if (action === "template") {
-        const blob = await leaveConfigService.downloadBypassTemplate(projectId, policy._id, type._id);
+        const blob = await leaveConfigService.downloadBypassTemplate(projectId, policyId);
         downloadBlob(blob, "leave-bypass-dates-template.xlsx");
       } else if (action === "upload" && value instanceof File) {
-        const response = await leaveConfigService.uploadBypassDates(projectId, policy._id, type._id, value);
-        applyResponse(response.config, response.warnings);
+        const response = await leaveConfigService.uploadBypassDates(projectId, policyId, undefined, value);
+        applyPolicyAutoApproval(response.config, policyId);
         setToast({ type: "success", message: `${response.uploadSummary?.added ?? 0} bypass dates added; ${response.uploadSummary?.skipped ?? 0} duplicates skipped.` });
       } else if (action === "remove" && typeof value === "string") {
-        const response = await leaveConfigService.removeBypassDate(projectId, policy._id, type._id, value);
-        applyResponse(response.config, response.warnings);
+        const response = await leaveConfigService.removeBypassDate(projectId, policyId, undefined, value);
+        applyPolicyAutoApproval(response.config, policyId);
         setToast({ type: "success", message: "Bypass date removed." });
       }
     } catch (error) {
@@ -1074,6 +1104,7 @@ export function LeaveConfigPage({
       )}
 
       {view.mode === "policy" && currentPolicy && (
+        <fieldset disabled={saving || activating} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <PolicyEditor
           policy={currentPolicy}
           policyIndex={view.policyIndex}
@@ -1088,6 +1119,15 @@ export function LeaveConfigPage({
           onOpenReconcile={isActive ? () => openReconcileDialog(view.policyIndex) : undefined}
           onUpload={(file) => handleUploadHolidays(view.policyIndex, file)}
           onDownloadTemplate={() => handleDownloadHolidayTemplate(view.policyIndex)}
+          autoApprovalEditor={
+            <LeavePolicyAutoApprovalEditor
+              key={`${projectId}:${currentPolicy._id ?? view.policyIndex}`}
+              policy={savedConfig?.policies.find((policy) => policy._id && policy._id === currentPolicy._id)}
+              busy={saving || activating}
+              onSave={handleSavePolicyAutoApproval}
+              onBypassAction={handleBypassAction}
+            />
+          }
           historyButton={
             <UploadAuditHistoryButton
               projectId={projectId}
@@ -1104,6 +1144,7 @@ export function LeaveConfigPage({
             }))
           }
         />
+        </fieldset>
       )}
 
       {view.mode === "type" && currentPolicy && currentType && (
@@ -1115,7 +1156,6 @@ export function LeaveConfigPage({
           designations={designations}
           genderUdfState={genderUdfState}
           showValidation={validationErrors.length > 0}
-          onBypassAction={handleBypassAction}
           onBack={() => setView({ mode: "policy", policyIndex: view.policyIndex })}
           onChange={(nextType) =>
             updateConfig((current) => ({
@@ -1463,6 +1503,7 @@ function PolicyEditor({
   onChange,
   onUpload,
   onDownloadTemplate,
+  autoApprovalEditor,
   historyButton,
 }: {
   policy: LeavePolicy;
@@ -1477,6 +1518,7 @@ function PolicyEditor({
   onChange: (policy: LeavePolicy) => void;
   onUpload: (file: File) => void;
   onDownloadTemplate: () => void;
+  autoApprovalEditor: ReactNode;
   historyButton?: ReactNode;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1805,6 +1847,8 @@ function PolicyEditor({
         )}
       </CollapsibleSection>
 
+      {autoApprovalEditor}
+
       <section className="leave-section">
         <SectionHeader
           icon={<CalendarDays size={18} />}
@@ -1979,7 +2023,6 @@ function LeaveTypeEditor({
   designations,
   genderUdfState,
   showValidation = false,
-  onBypassAction,
   onBack,
   onChange,
 }: {
@@ -1990,7 +2033,6 @@ function LeaveTypeEditor({
   genderUdfState: GenderUdfState;
   /** True after a failed save, so inline errors show. */
   showValidation?: boolean;
-  onBypassAction: (action: "upload" | "template" | "remove", value?: File | string) => Promise<void>;
   onBack: () => void;
   onChange: (leaveType: LeaveTypeConfig) => void;
 }) {
@@ -2810,8 +2852,6 @@ function LeaveTypeEditor({
           />
         </div>
       </section>
-
-      <LeaveAutoApprovalEditor leaveType={leaveType} onChange={onChange} onAction={onBypassAction} />
 
       <section className="leave-section">
         <SectionHeader

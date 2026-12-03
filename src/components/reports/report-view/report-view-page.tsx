@@ -174,7 +174,7 @@ export function ReportViewPage({
 
   // Load data
   const handleLoadData = useCallback(
-    async (requestedPage = page, clearExcel = true) => {
+    async (requestedPage = page, clearExcel = true, visitView = filterValues.visitView) => {
       if (!config) return;
       if (clearExcel && exportSessionKey) clearReportExport(exportSessionKey);
       setLoadingData(true);
@@ -206,7 +206,8 @@ export function ReportViewPage({
             })
           : await reportConfigService.executeReport({
               reportId,
-              filters: filterValues,
+              filters: config.primarySource?.sourceKey === "OD_PORTAL_VISITS"
+                ? { ...filterValues, visitView } : filterValues,
               page: requestedPage,
               pageSize,
               fromDate: fromDate || undefined,
@@ -415,6 +416,33 @@ export function ReportViewPage({
             ))}
           </div>
         </section>
+      )}
+
+      {config.primarySource?.sourceKey === "OD_PORTAL_VISITS" && (
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Visit report view">
+          {([["day", "Day Summary"], ["store", "Store Visits"]] as const).map(([view, label]) => {
+            const selected = (filterValues.visitView ?? "day") === view;
+            return (
+              <button
+                key={view}
+                type="button"
+                aria-pressed={selected}
+                disabled={loadingData}
+                className={`rounded-md border px-3 py-2 text-sm font-semibold ${selected
+                  ? "border-[#1e5fa8] bg-[#f0f6ff] text-[#1e5fa8]"
+                  : "border-[#c8d8eb] text-[#3a5272]"}`}
+                onClick={() => {
+                  if (selected) return;
+                  handleFilterChange("visitView", view);
+                  setDataLoaded(false);
+                  void handleLoadData(1, true, view);
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
       )}
 
       {/* Actions */}
