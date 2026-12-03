@@ -14,7 +14,11 @@ if (staging) {
 }
 
 const nextConfig: NextConfig = {
-  ...(staging ? { output: "standalone" as const, typescript: { tsconfigPath: "tsconfig.staging.json" } } : {}),
+  ...(staging ? { output: "standalone" as const } : {}),
+  // Exclude Vitest/spec files from Next.js production type-checking across both Vercel and staging builds.
+  typescript: {
+    tsconfigPath: "tsconfig.staging.json",
+  },
   turbopack: {
     root: __dirname,
   },
