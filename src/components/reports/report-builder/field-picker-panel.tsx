@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { GripVertical, Search, X } from "lucide-react";
-import type { ReportFieldMetadata } from "@/lib/api/report-config-service";
+import { GripVertical, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type {
+  ReportFieldMetadata,
   ReportReferenceDisplayConfig,
   ReportValueFormatterConfig,
 } from "@/lib/api/report-config-service";
@@ -11,18 +11,20 @@ import type {
 // ─── Field type badge color mapping ─────────────────────────────────────────
 
 const TYPE_BADGE_STYLES: Record<string, string> = {
-  TXT: "bg-blue-100 text-blue-700",
-  NUM: "bg-teal-100 text-teal-700",
-  DATE: "bg-purple-100 text-purple-700",
-  BOOL: "bg-amber-100 text-amber-700",
-  IMAGE: "bg-pink-100 text-pink-700",
-  LOCATION: "bg-green-100 text-green-700",
+  TXT: "bg-[#eef5ff] text-[#1e5fa8]",
+  NUM: "bg-[#e6f8f3] text-[#006a4e]",
+  DATE: "bg-[#f3e8ff] text-[#7c3aed]",
+  BOOL: "bg-[#fef3c7] text-[#92400e]",
+  IMAGE: "bg-pink-50 text-pink-700",
+  LOCATION: "bg-emerald-50 text-emerald-700",
 };
 
 function FieldTypeBadge({ type }: { type: string }) {
-  const style = TYPE_BADGE_STYLES[type] || "bg-gray-100 text-gray-700";
+  const style = TYPE_BADGE_STYLES[type] || "bg-slate-100 text-slate-600";
   return (
-    <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${style}`}>
+    <span
+      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide ${style}`}
+    >
       {type}
     </span>
   );
@@ -103,6 +105,7 @@ export function FieldPickerPanel({
 }: FieldPickerPanelProps) {
   const [search, setSearch] = useState("");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [expandedOptionsKey, setExpandedOptionsKey] = useState<string | null>(null);
 
   // Combine primary + secondary fields
   const allAvailable = useMemo(() => {
@@ -319,86 +322,103 @@ export function FieldPickerPanel({
   );
 
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {/* Left Panel: Available Fields */}
-      <div className="border border-gray-200 rounded-lg overflow-hidden">
-        <div className="p-3 bg-gray-50 border-b border-gray-200">
-          <div className="flex items-center justify-between mb-2">
+      <div className="flex flex-col overflow-hidden rounded-lg border border-[#dde6f0] bg-white">
+        <div className="border-b border-[#dde6f0] bg-[#f8fafd] p-3">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h4 className="text-sm font-medium text-gray-700">{availableTitle}</h4>
-              <span className="px-1.5 py-0.5 text-xs font-medium bg-gray-200 text-gray-600 rounded-full">
+              <h4 className="text-xs font-bold text-[#0c1929]">{availableTitle}</h4>
+              <span className="rounded-full bg-[#e6eef8] px-2 py-0.5 text-[11px] font-bold text-[#3a5272]">
                 {filteredAvailable.length}
                 {search.trim() && allAvailable.length !== filteredAvailable.length
                   ? ` / ${allAvailable.length}`
-                  : ''}
+                  : ""}
               </span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={selectAll}
-                className="text-xs text-blue-600 hover:text-blue-800"
+                className="text-xs font-semibold text-[#1e5fa8] hover:text-[#174d88]"
               >
-                Select All
+                Select all
               </button>
               <button
                 type="button"
                 onClick={clearAll}
-                className="text-xs text-gray-500 hover:text-gray-700"
+                className="text-xs font-medium text-[#7a95b5] hover:text-[#3a5272]"
               >
                 Clear
               </button>
             </div>
           </div>
           <div className="relative">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-gray-400" />
+            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#7a95b5]" />
             <input
               type="text"
               placeholder="Search fields..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="h-9 w-full rounded-md border border-[#c8d8eb] bg-white pl-8 pr-8 text-xs text-[#0c1929] placeholder:text-[#94a8c0] focus:border-[#1e5fa8] focus:outline-none focus:ring-2 focus:ring-[#ddeeff]"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-2 rounded p-0.5 text-[#7a95b5] hover:bg-[#f0f6ff] hover:text-[#3a5272]"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
-        <div className="h-[480px] overflow-y-auto p-2">
+        <div className="h-[420px] overflow-y-auto p-2 space-y-0.5">
           {filteredAvailable.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-4">No fields found</p>
+            <div className="flex h-full items-center justify-center text-xs text-[#7a95b5]">
+              No fields found
+            </div>
           ) : (
-            filteredAvailable.map((field) => (
+            filteredAvailable.map((field) => {
+              const checked = isSelected(field.fieldKey, field.sourceKey);
+              return (
               <label
                 key={`${field.sourceKey}-${field.fieldKey}`}
-                className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 cursor-pointer"
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 transition ${
+                    checked ? "bg-[#f0f6ff]/70" : "hover:bg-[#f7fafd]"
+                  }`}
               >
                 <input
                   type="checkbox"
-                  checked={isSelected(field.fieldKey, field.sourceKey)}
+                    checked={checked}
                   onChange={() => toggleField(field)}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="h-4 w-4 rounded border-[#c8d8eb] text-[#1e5fa8] focus:ring-[#1e5fa8]"
                 />
-                <span className="text-sm text-gray-700 flex-1 truncate">
+                  <span className="flex-1 truncate text-xs font-medium text-[#0c1929]">
                   {field.displayName}
                 </span>
                 <FieldTypeBadge type={field.fieldType} />
               </label>
-            ))
+              );
+            })
           )}
         </div>
         {maxItems && (
-          <div className="px-3 py-2 bg-gray-50 border-t border-gray-200 text-xs text-gray-500">
+          <div className="border-t border-[#dde6f0] bg-[#f8fafd] px-3 py-2 text-[11px] font-medium text-[#7a95b5]">
             {selectedFields.length} / {maxItems} selected
           </div>
         )}
       </div>
 
       {/* Right Panel: Selected Fields */}
-      <div className="border border-gray-200 rounded-lg overflow-hidden">
-        <div className="p-3 bg-gray-50 border-b border-gray-200">
-          <div className="flex items-center justify-between">
+      <div className="flex flex-col overflow-hidden rounded-lg border border-[#dde6f0] bg-white">
+        <div className="border-b border-[#dde6f0] bg-[#f8fafd] p-3">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h4 className="text-sm font-medium text-gray-700">{selectedTitle}</h4>
+              <h4 className="text-xs font-bold text-[#0c1929]">{selectedTitle}</h4>
               {selectedFields.length > 0 && (
-                <span className="px-1.5 py-0.5 text-xs font-medium bg-blue-100 text-blue-700 rounded-full">
+                <span className="rounded-full bg-[#dbeafe] px-2 py-0.5 text-[11px] font-bold text-[#1e5fa8]">
                   {selectedFields.length}
                 </span>
               )}
@@ -407,23 +427,30 @@ export function FieldPickerPanel({
               <button
                 type="button"
                 onClick={clearAll}
-                className="text-xs text-gray-400 hover:text-red-500"
+                className="text-xs font-semibold text-[#e8382d]/80 hover:text-[#e8382d]"
               >
                 Remove all
               </button>
             )}
           </div>
         </div>
-        <div className="h-[480px] overflow-y-auto p-2">
+        <div className="h-[466px] overflow-y-auto p-2 space-y-1.5">
           {selectedFields.length === 0 ? (
-            <p className="text-sm text-gray-400 text-center py-4">
-              No fields selected
-            </p>
+            <div className="flex h-full items-center justify-center text-xs text-[#7a95b5]">
+              No fields selected yet
+            </div>
           ) : (
-            selectedFields.map((field, index) => (
-              <div
-                key={`${field.sourceKey}-${field.fieldKey}`}
-                className="rounded px-2 py-2 hover:bg-gray-50 group"
+            selectedFields.map((field, index) => {
+              const itemKey = `${field.sourceKey}-${field.fieldKey}`;
+              const isExpanded = expandedOptionsKey === itemKey;
+              const hasCustomOptions =
+                Boolean(field.formatter?.type) ||
+                Boolean(field.referenceDisplay?.enabled);
+
+              return (
+                <div
+                  key={itemKey}
+                  className="group rounded-lg border border-[#e5edf6] bg-white px-2.5 py-2 transition hover:border-[#c8d8eb]"
                 onDragOver={handleDragOver}
                 onDrop={() => handleDrop(index)}
               >
@@ -432,12 +459,16 @@ export function FieldPickerPanel({
                     <span
                       draggable
                       onDragStart={() => handleDragStart(index)}
-                      className="inline-flex cursor-grab"
+                        className="inline-flex cursor-grab text-[#94a8c0] hover:text-[#3a5272]"
+                        title="Drag to reorder"
                     >
-                      <GripVertical className="h-3.5 w-3.5 text-gray-400" />
+                        <GripVertical className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    <span className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded bg-[#f0f6ff] text-[10px] font-bold text-[#1e5fa8]">
+                      {index + 1}
                     </span>
-                  )}
-                  <span className="text-xs text-gray-400 w-5">{index + 1}</span>
+                    <div className="min-w-0 flex-1">
                   {showEditableHeaders ? (
                     <input
                       type="text"
@@ -446,31 +477,63 @@ export function FieldPickerPanel({
                       onBlur={(e) => commitHeaderName(index, e.target.value)}
                       onMouseDown={(e) => e.stopPropagation()}
                       maxLength={50}
-                      className="flex-1 text-sm border border-transparent hover:border-gray-300 focus:border-blue-500 rounded px-1 py-0.5 focus:outline-none"
+                          className="w-full rounded border border-transparent px-1.5 py-0.5 text-xs font-bold text-[#0c1929] transition hover:border-[#c8d8eb] focus:border-[#1e5fa8] focus:bg-[#f8fafd] focus:outline-none"
                     />
                   ) : (
-                    <span className="text-sm text-gray-700 flex-1 truncate">
+                        <div className="truncate px-1 text-xs font-bold text-[#0c1929]">
                       {field.headerName}
-                    </span>
+                        </div>
                   )}
-                  <span className="text-xs text-gray-400">{field.sourceKey}</span>
+                      <div className="truncate px-1.5 text-[10px] text-[#7a95b5]">
+                        {field.displayName !== field.headerName
+                          ? `${field.displayName} · `
+                          : ""}
+                        {field.fieldKey} · {field.sourceKey}
+                      </div>
+                    </div>
+
+                    {showEditableHeaders ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedOptionsKey(isExpanded ? null : itemKey)
+                        }
+                        onMouseDown={(e) => e.stopPropagation()}
+                        title="Format & ID resolution options"
+                        className={`relative rounded p-1 transition ${
+                          isExpanded || hasCustomOptions
+                            ? "bg-[#eef5ff] text-[#1e5fa8]"
+                            : "text-[#7a95b5] hover:bg-[#f7fafd] hover:text-[#3a5272]"
+                        }`}
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                        {hasCustomOptions && !isExpanded && (
+                          <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-[#1e5fa8]" />
+                        )}
+                      </button>
+                    ) : (
+                      <FieldTypeBadge type={field.fieldType} />
+                    )}
+
                   <button
                     type="button"
                     onClick={() => removeField(index)}
                     onMouseDown={(e) => e.stopPropagation()}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-red-50 rounded"
+                      aria-label={`Remove ${field.headerName}`}
+                      className="rounded p-1 text-[#94a8c0] transition hover:bg-[#fff0ef] hover:text-[#e8382d]"
                   >
-                    <X className="h-3.5 w-3.5 text-red-500" />
+                      <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                <div className="mt-2 grid grid-cols-2 gap-2 pl-10">
-                  <label className="text-xs text-gray-500">
+                  {showEditableHeaders && isExpanded && (
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-[#eef3f9] pt-2.5 pl-7">
+                      <label className="text-[11px] font-semibold text-[#3a5272]">
                     Format
                     <select
                       value={field.formatter?.type || ""}
                       onChange={(e) => updateFormatter(index, e.target.value)}
-                      className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-xs"
+                          className="mt-1 h-8 w-full rounded border border-[#c8d8eb] bg-white px-2 text-xs text-[#0c1929] focus:border-[#1e5fa8] focus:outline-none"
                     >
                       <option value="">Auto</option>
                       <option value="text">Text</option>
@@ -478,18 +541,20 @@ export function FieldPickerPanel({
                       <option value="boolean">Boolean</option>
                       <option value="date">Date</option>
                       <option value="time">Time</option>
-                      <option value="datetime">Date & Time</option>
+                          <option value="datetime">Date &amp; Time</option>
                       <option value="image">Image/File Links</option>
                       <option value="location">Location</option>
                     </select>
                   </label>
 
-                  <label className="flex items-end gap-2 text-xs text-gray-500">
+                      <label className="flex items-end gap-2 pb-1.5 text-[11px] font-semibold text-[#3a5272]">
                     <input
                       type="checkbox"
                       checked={!!field.referenceDisplay?.enabled}
-                      onChange={(e) => updateReferenceEnabled(index, e.target.checked)}
-                      className="mb-1 h-4 w-4 rounded border-gray-300 text-blue-600"
+                          onChange={(e) =>
+                            updateReferenceEnabled(index, e.target.checked)
+                          }
+                          className="h-4 w-4 rounded border-[#c8d8eb] text-[#1e5fa8]"
                     />
                     Resolve ID/UUID
                   </label>
@@ -499,16 +564,28 @@ export function FieldPickerPanel({
                       <input
                         type="text"
                         value={field.referenceDisplay.collectionName || ""}
-                        onChange={(e) => updateReferenceField(index, "collectionName", e.target.value)}
+                            onChange={(e) =>
+                              updateReferenceField(
+                                index,
+                                "collectionName",
+                                e.target.value,
+                              )
+                            }
                         placeholder="Target collection"
-                        className="rounded border border-gray-300 px-2 py-1 text-xs"
+                            className="h-8 rounded border border-[#c8d8eb] px-2 text-xs focus:border-[#1e5fa8] focus:outline-none"
                       />
                       <input
                         type="text"
                         value={field.referenceDisplay.foreignField || "_id"}
-                        onChange={(e) => updateReferenceField(index, "foreignField", e.target.value)}
+                            onChange={(e) =>
+                              updateReferenceField(
+                                index,
+                                "foreignField",
+                                e.target.value,
+                              )
+                            }
                         placeholder="Foreign field"
-                        className="rounded border border-gray-300 px-2 py-1 text-xs"
+                            className="h-8 rounded border border-[#c8d8eb] px-2 text-xs focus:border-[#1e5fa8] focus:outline-none"
                       />
                       <input
                         type="text"
@@ -528,14 +605,16 @@ export function FieldPickerPanel({
                           };
                           onSelectionChange(next);
                         }}
-                        placeholder="Display fields comma separated"
-                        className="col-span-2 rounded border border-gray-300 px-2 py-1 text-xs"
+                            placeholder="Display fields (comma separated)"
+                            className="col-span-2 h-8 rounded border border-[#c8d8eb] px-2 text-xs focus:border-[#1e5fa8] focus:outline-none"
                       />
                     </>
+                      )}
+                    </div>
                   )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

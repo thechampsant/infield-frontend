@@ -28,6 +28,7 @@ vi.mock("react", async (importOriginal) => ({
     }];
   },
   useCallback: (callback: unknown) => callback,
+  useContext: (context: { _currentValue?: unknown }) => context?._currentValue ?? null,
   useEffect: (effect: () => unknown) => {
     if (hooks.mounting) hooks.effects.push(effect);
   },
@@ -106,7 +107,16 @@ function elementsText(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(elementsText).join("");
   return "";
 }
-async function mount(projectCode = props.projectCode, direct = false) {
+async function mount(
+  projectCode = props.projectCode,
+  directOrBehaviour: boolean | "direct" | "load-then-export" | "both" = false,
+) {
+  const exportBehaviour =
+    typeof directOrBehaviour === "string"
+      ? directOrBehaviour
+      : directOrBehaviour
+        ? "direct"
+        : "load-then-export";
   vi.mocked(reportConfigService.getConfig).mockResolvedValue({
     projectId: "project-17",
     reportName: "Test report",
@@ -117,7 +127,7 @@ async function mount(projectCode = props.projectCode, direct = false) {
       { fieldKey: "workDate", controlType: "date-range", sourceKey: "ATTENDANCE", fieldType: "DATE", order: 0 },
       { fieldKey: "designation", controlType: "dropdown", sourceKey: "ATTENDANCE", fieldType: "TXT", order: 1 },
     ],
-    outputSettings: { exportBehaviour: direct ? "direct" : "load-then-export", fileFormat: "xls" },
+    outputSettings: { exportBehaviour, fileFormat: "xls" },
   } satisfies ReportConfigDocument);
   render(projectCode);
   hooks.mounting = false;
@@ -285,5 +295,11 @@ describe("web report default selection and explicit actions", () => {
     exportState.snapshot = { job: { jobId: "old", status: "ready", reportId: "report-1", format: "xls" }, error: null, starting: false };
     exportState.listener!();
     expect(elements(render(props.projectCode, "report-2")).some((element) => element.props.job)).toBe(false);
+  });
+
+  it("shows Load and enables Export immediately when exportBehaviour is both", async () => {
+    const tree = await mount(props.projectCode, "both");
+    expect(button(tree, "Load").props.disabled).toBe(false);
+    expect(button(tree, "Export").props.disabled).toBe(false);
   });
 });
