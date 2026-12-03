@@ -52,17 +52,32 @@ export function SectionFilters({
     [secondaryFields],
   );
 
+  const displayNameByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of primaryFields) {
+      map.set(`${primarySourceKey}:${f.fieldKey}`, f.displayName);
+    }
+    for (const f of secondaryFields) {
+      map.set(`${secondarySourceKey}:${f.fieldKey}`, f.displayName);
+    }
+    return map;
+  }, [primaryFields, primarySourceKey, secondaryFields, secondarySourceKey]);
+
   // Convert between SelectedField and ReportFilter
   const selectedAsFields: SelectedField[] = useMemo(
     () =>
-      selectedFilters.map((f) => ({
+      selectedFilters.map((f) => {
+        const label =
+          displayNameByKey.get(`${f.sourceKey}:${f.fieldKey}`) || f.fieldKey;
+        return {
         fieldKey: f.fieldKey,
         sourceKey: f.sourceKey,
-        headerName: f.fieldKey,
+          headerName: label,
         fieldType: f.fieldType,
-        displayName: f.fieldKey,
-      })),
-    [selectedFilters],
+          displayName: label,
+        };
+      }),
+    [selectedFilters, displayNameByKey],
   );
 
   const handleSelectionChange = useCallback(

@@ -1,11 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { BarChart3, Eye, FileText, MoreVertical, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  BarChart3,
+  Eye,
+  FileText,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
 import type { ReportConfigDocument } from "@/lib/api/report-config-service";
 import { useProjectContext } from "@/lib/project-admin/project-context";
+import { useAuth } from "@/lib/auth/auth-context";
+import {
+  isReportFavoriteForUser,
+  notifyReportsChanged,
+} from "@/lib/reports/report-nav-state";
+import { useOptionalReportsShell } from "../reports-shell";
 
 interface ReportListingPageProps {
   accountCode: string;
@@ -14,8 +29,24 @@ interface ReportListingPageProps {
 
 type Tab = "all" | "favorites";
 
+function ListingTabObserver({
+  onTabChange,
+}: {
+  onTabChange: (tab: Tab) => void;
+}) {
+  const searchParams = useSearchParams();
+  const tab: Tab = searchParams.get("tab") === "favorites" ? "favorites" : "all";
+
+  useEffect(() => {
+    onTabChange(tab);
+  }, [tab, onTabChange]);
+
+  return null;
+}
+
 function ReportCard({
   report,
+  isFavorite,
   onFavoriteToggle,
   onClick,
   onEdit,
@@ -25,6 +56,7 @@ function ReportCard({
   onMenuClose,
 }: {
   report: ReportConfigDocument;
+  isFavorite: boolean;
   onFavoriteToggle: (reportId: string) => void;
   onClick: (reportId: string) => void;
   onEdit: (reportId: string) => void;
@@ -34,7 +66,6 @@ function ReportCard({
   onMenuClose: () => void;
 }) {
   const reportId = report._id || report.id || "";
-  const isFavorite = (report.favorites || []).length > 0; // Simplified; real check needs userId
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Close menu when clicking outside
@@ -51,7 +82,7 @@ function ReportCard({
 
   return (
     <article
-      className="group flex cursor-pointer items-center gap-4 rounded-lg border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.08)] transition hover:border-[#c8d8eb] hover:shadow-[0_4px_20px_rgba(30,95,168,0.13)]"
+      className="group flex cursor-pointer items-center gap-4 rounded-xl border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.06)] transition hover:border-[#c8d8eb] hover:shadow-[0_4px_20px_rgba(30,95,168,0.12)]"
       onClick={() => onClick(reportId)}
     >
       <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg bg-[#f0f6ff] text-[#1e5fa8]">
@@ -59,7 +90,7 @@ function ReportCard({
       </div>
       <div className="flex min-w-0 flex-1 items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="mb-1 flex items-center gap-2">
             <h3 className="truncate text-sm font-bold text-[#0c1929]">
               {report.reportName}
             </h3>
@@ -180,6 +211,8 @@ export function ReportListingPage({
 }: ReportListingPageProps) {
   const router = useRouter();
   const { projectId } = useProjectContext();
+  const { user } = useAuth();
+  const reportsShell = useOptionalReportsShell();
   const baseUrl = `/project-admin/${accountCode}/${projectCode}/reports`;
 
   const [reports, setReports] = useState<ReportConfigDocument[]>([]);
@@ -194,7 +227,7 @@ export function ReportListingPage({
     async function loadReports() {
       try {
         setLoading(true);
-        const configs = await reportConfigService.listConfigs(projectId || '');
+        const configs = await reportConfigService.listConfigs(projectId || "");
         if (!mounted) return;
         // Sort by creation date descending
         const sorted = [...configs].sort(
@@ -216,26 +249,40 @@ export function ReportListingPage({
     };
   }, [projectId]);
 
-  const filteredReports =
-    activeTab === "favorites"
-      ? reports.filter((r) => (r.favorites || []).length > 0)
-      : reports;
+  const favoriteReports = reports.filter((r) =>
+    isReportFavoriteForUser(r, user),
+  );
 
-  const handleFavoriteToggle = useCallback(async (reportId: string) => {
-    try {
-      await reportConfigService.toggleFavorite(reportId);
-      // Refresh list
-      const configs = await reportConfigService.listConfigs(projectId || '');
-      const sorted = [...configs].sort(
-        (a, b) =>
-          new Date(b.createdAt || 0).getTime() -
-          new Date(a.createdAt || 0).getTime(),
-      );
-      setReports(sorted);
-    } catch {
-      // Silently handle
-    }
-  }, [projectId]);
+  const filteredReports =
+    activeTab === "favorites" ? favoriteReports : reports;
+
+  const handleTabSelect = useCallback(
+    (tab: Tab) => {
+      setActiveTab(tab);
+      router.replace(tab === "favorites" ? `${baseUrl}?tab=favorites` : baseUrl);
+    },
+    [router, baseUrl],
+  );
+
+  const handleFavoriteToggle = useCallback(
+    async (reportId: string) => {
+      try {
+        await reportConfigService.toggleFavorite(reportId);
+        // Refresh list
+        const configs = await reportConfigService.listConfigs(projectId || "");
+        const sorted = [...configs].sort(
+          (a, b) =>
+            new Date(b.createdAt || 0).getTime() -
+            new Date(a.createdAt || 0).getTime(),
+        );
+        setReports(sorted);
+        notifyReportsChanged();
+      } catch {
+        // Silently handle
+      }
+    },
+    [projectId],
+  );
 
   const handleReportClick = useCallback(
     (reportId: string) => {
@@ -261,6 +308,7 @@ export function ReportListingPage({
       setReports((prev) =>
         prev.filter((r) => (r._id || r.id) !== reportId),
       );
+      notifyReportsChanged();
     } catch {
       // Silently handle
     }
@@ -272,63 +320,98 @@ export function ReportListingPage({
 
   return (
     <div className="mx-auto max-w-6xl">
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1e5fa8]">
-            Reports Module
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-[#0c1929]">Report Configurations</h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-[#3a5272]">
-            Build, publish, and export project reports from configured data sources.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleNewReport}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#1e5fa8] px-4 py-2 text-sm font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.18)] hover:bg-[#174d88]"
-        >
-          <Plus className="h-4 w-4" />
-          New Report
-        </button>
-      </div>
+      <Suspense fallback={null}>
+        <ListingTabObserver onTabChange={setActiveTab} />
+      </Suspense>
 
-      {/* Tabs */}
-      <div className="mb-6 flex rounded-lg border border-[#dde6f0] bg-white p-1 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
-        <button
-          type="button"
-          onClick={() => setActiveTab("all")}
-          className={`rounded-md px-4 py-2 text-sm font-bold transition-colors ${
-            activeTab === "all"
-              ? "bg-[#f0f6ff] text-[#1e5fa8]"
-              : "text-[#7a95b5] hover:bg-[#f7fafd] hover:text-[#3a5272]"
-          }`}
-        >
-          All Reports
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("favorites")}
-          className={`rounded-md px-4 py-2 text-sm font-bold transition-colors ${
-            activeTab === "favorites"
-              ? "bg-[#f0f6ff] text-[#1e5fa8]"
-              : "text-[#7a95b5] hover:bg-[#f7fafd] hover:text-[#3a5272]"
-          }`}
-        >
-          Favorites
-        </button>
-      </div>
+      {!reportsShell && (
+        <>
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1e5fa8]">
+                Reports Module
+              </p>
+              <h1 className="mt-1 text-2xl font-bold text-[#0c1929]">
+                Report Configurations
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-[#3a5272]">
+                Build, publish, and export project reports from configured data
+                sources.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleNewReport}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#1e5fa8] px-4 py-2 text-sm font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.18)] hover:bg-[#174d88]"
+            >
+              <Plus className="h-4 w-4" />
+              New Report
+            </button>
+          </div>
+
+          {/* Tabs */}
+          <div className="mb-6 flex items-center gap-1 rounded-xl border border-[#dde6f0] bg-white p-1 shadow-[0_2px_8px_rgba(30,95,168,0.06)]">
+            <button
+              type="button"
+              onClick={() => handleTabSelect("all")}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+                activeTab === "all"
+                  ? "bg-[#f0f6ff] text-[#1e5fa8]"
+                  : "text-[#7a95b5] hover:bg-[#f7fafd] hover:text-[#3a5272]"
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>All Reports</span>
+              {!loading && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    activeTab === "all"
+                      ? "bg-[#dbeafe] text-[#1e5fa8]"
+                      : "bg-[#f0f4f8] text-[#3a5272]"
+                  }`}
+                >
+                  {reports.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabSelect("favorites")}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors ${
+                activeTab === "favorites"
+                  ? "bg-[#f0f6ff] text-[#1e5fa8]"
+                  : "text-[#7a95b5] hover:bg-[#f7fafd] hover:text-[#3a5272]"
+              }`}
+            >
+              <Star className="h-3.5 w-3.5" />
+              <span>Favorites</span>
+              {!loading && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    activeTab === "favorites"
+                      ? "bg-[#dbeafe] text-[#1e5fa8]"
+                      : "bg-[#f0f4f8] text-[#3a5272]"
+                  }`}
+                >
+                  {favoriteReports.length}
+                </span>
+              )}
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Content */}
       {loading ? (
-        <div className="flex items-center justify-center rounded-lg border border-[#dde6f0] bg-white py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+        <div className="flex items-center justify-center rounded-xl border border-[#dde6f0] bg-white py-12">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-[#1e5fa8]" />
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-[#ffd5d3] bg-[#fff0ef] py-12 text-center">
+        <div className="rounded-xl border border-[#ffd5d3] bg-[#fff0ef] py-12 text-center">
           <p className="text-red-600">{error}</p>
         </div>
       ) : filteredReports.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#c8d8eb] bg-white py-12 text-center">
+        <div className="rounded-xl border border-dashed border-[#c8d8eb] bg-white py-12 text-center">
           <BarChart3 className="mx-auto mb-3 h-8 w-8 text-[#7a95b5]" />
           <p className="text-sm text-[#3a5272]">
             {activeTab === "favorites"
@@ -337,13 +420,14 @@ export function ReportListingPage({
           </p>
         </div>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid gap-3.5">
           {filteredReports.map((report) => {
             const reportId = report._id || report.id || "";
             return (
               <ReportCard
                 key={reportId}
                 report={report}
+                isFavorite={isReportFavoriteForUser(report, user)}
                 onFavoriteToggle={handleFavoriteToggle}
                 onClick={handleReportClick}
                 onEdit={handleEdit}
