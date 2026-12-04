@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Modal } from "@/components/project-admin/shared/modal";
 import { formBuilderService } from "@/lib/form-builder/form-builder-service";
 import { designationService, type Designation } from "@/lib/api/designation-service";
@@ -11,6 +11,56 @@ import type {
   EditWindow,
 } from "@/lib/form-builder/types";
 
+/** Show a search box above the pills only when the list gets long */
+const DESIGNATION_SEARCH_THRESHOLD = 12;
+const MIN_EDIT_HOURS = 1;
+const MAX_EDIT_HOURS = 720;
+
+const EDIT_PERMISSION_OPTIONS: { value: EditPermission; label: string; desc: string }[] = [
+  {
+    value: "editable",
+    label: "Editable",
+    desc: "Field user can edit submitted form data within the edit window.",
+  },
+  {
+    value: "locked",
+    label: "Locked after submit",
+    desc: "No edits allowed after submission.",
+  },
+];
+
+const EDIT_WINDOW_OPTIONS: { value: EditWindow; label: string; desc: string }[] = [
+  {
+    value: "until-checkout",
+    label: "Until checkout",
+    desc: "Editable until the attendance check-out of the day (or next day).",
+  },
+  {
+    value: "custom-hours",
+    label: "Custom hours",
+    desc: "Editable for a set number of hours after submission.",
+  },
+  {
+    value: "manager-approval",
+    label: "Manager approval",
+    desc: "Editable until the manager approves or rejects the submission.",
+  },
+];
+
+/** 36 → "1.5 days", 24 → "1 day", 12 → null (hours alone is clear) */
+function hoursAsDays(hours: number): string | null {
+  if (hours < 24) return null;
+  const days = Math.round((hours / 24) * 100) / 100;
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+/** Integer in [1, 720], or null if the input isn't one */
+function parseEditHours(input: string): number | null {
+  if (!/^\d+$/.test(input.trim())) return null;
+  const n = Number(input);
+  return n >= MIN_EDIT_HOURS && n <= MAX_EDIT_HOURS ? n : null;
+}
+
 interface ConfigSettingsModalProps {
   config: FormConfiguration;
   open: boolean;
@@ -18,6 +68,10 @@ interface ConfigSettingsModalProps {
   onSave: (updated: FormConfiguration) => void;
 }
 
+/**
+ * Form-level settings. Mount with `key={config.id}` — state initialises from
+ * `config` on mount, so a new key gives a fresh form.
+ */
 export function ConfigSettingsModal({
   config,
   open,
@@ -27,7 +81,7 @@ export function ConfigSettingsModal({
   const { projectId } = useProjectContext();
 
   const [name, setName] = useState(config.name);
-  // designations stores IDs (sent as applicableDesignation to API)
+  // Designation ids (sent as applicableDesignations to the API)
   const [selectedDesignationIds, setSelectedDesignationIds] = useState<string[]>(
     config.designations
   );
@@ -35,62 +89,47 @@ export function ConfigSettingsModal({
     config.editPermission
   );
   const [editWindow, setEditWindow] = useState<EditWindow>(config.editWindow);
-  const [editWindowHours, setEditWindowHours] = useState(
-    config.editWindowHours
-  );
+  // Kept as a string so the field can be cleared while typing
+  const [hoursInput, setHoursInput] = useState(String(config.editWindowHours ?? 24));
   const [nameError, setNameError] = useState<string | null>(null);
+  const [hoursError, setHoursError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Designation picker state
+  // Designation master
   const [allDesignations, setAllDesignations] = useState<Designation[]>([]);
-  const [designationsLoading, setDesignationsLoading] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [designationsLoading, setDesignationsLoading] = useState(true);
+  const [designationsError, setDesignationsError] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Fetch designations when modal opens
-  const fetchDesignations = useCallback(async () => {
-    if (!projectId) return;
-    setDesignationsLoading(true);
-    try {
-      const list = await designationService.listByProject(projectId);
-      setAllDesignations(list);
-    } catch {
-      // Silently fail – user can still type manually if needed
-      setAllDesignations([]);
-    } finally {
-      setDesignationsLoading(false);
-    }
+  const fetchDesignations = useCallback(() => {
+    if (!projectId) return () => {};
+    let cancelled = false;
+    designationService
+      .listByProject(projectId)
+      .then((list) => {
+        if (cancelled) return;
+        setAllDesignations(list);
+        setDesignationsError(false);
+      })
+      .catch(() => {
+        if (!cancelled) setDesignationsError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setDesignationsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [projectId]);
 
-  // Reset form state when modal opens or config changes
-  useEffect(() => {
-    if (open) {
-      setName(config.name);
-      setSelectedDesignationIds(config.designations);
-      setEditPermission(config.editPermission);
-      setEditWindow(config.editWindow);
-      setEditWindowHours(config.editWindowHours);
-      setNameError(null);
-      setSubmitError(null);
-      setSearchQuery("");
-      setDropdownOpen(false);
-      fetchDesignations();
-    }
-  }, [open, config, fetchDesignations]);
+  useEffect(() => fetchDesignations(), [fetchDesignations]);
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    if (!dropdownOpen) return;
-    function handleClick(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [dropdownOpen]);
+  const retryDesignations = () => {
+    setDesignationsLoading(true);
+    setDesignationsError(false);
+    fetchDesignations();
+  };
 
   const toggleDesignation = (designationId: string) => {
     setSelectedDesignationIds((prev) =>
@@ -100,32 +139,39 @@ export function ConfigSettingsModal({
     );
   };
 
-  const removeDesignation = (designationId: string) => {
-    setSelectedDesignationIds((prev) => prev.filter((d) => d !== designationId));
-  };
+  // Selected ids no longer in the master (deleted designation) — still shown so they can be removed
+  const knownIds = new Set(allDesignations.map((d) => d.id));
+  const orphanSelectedIds = designationsLoading
+    ? []
+    : selectedDesignationIds.filter((id) => !knownIds.has(id));
 
-  // Helper to get a designation name by ID
-  const getDesignationName = (id: string): string => {
-    const found = allDesignations.find((d) => d.id === id);
-    return found?.name ?? id;
-  };
+  const showSearch = allDesignations.length > DESIGNATION_SEARCH_THRESHOLD;
+  const query = searchQuery.trim().toLowerCase();
+  const visibleDesignations = query
+    ? allDesignations.filter((d) => d.name.toLowerCase().includes(query))
+    : allDesignations;
 
-  const filteredDesignations = allDesignations.filter((d) =>
-    d.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const parsedHours = parseEditHours(hoursInput);
+  const isCustomHours = editPermission === "editable" && editWindow === "custom-hours";
 
   const handleSave = async () => {
-    // Validate name
     const trimmedName = name.trim();
+    let valid = true;
+
     if (!trimmedName) {
       setNameError("Form name is required");
-      return;
-    }
-    if (trimmedName.length > 100) {
+      valid = false;
+    } else if (trimmedName.length > 100) {
       setNameError("Form name must be 100 characters or fewer");
-      return;
+      valid = false;
     }
-    setNameError(null);
+
+    if (isCustomHours && parsedHours === null) {
+      setHoursError(`Enter whole hours between ${MIN_EDIT_HOURS} and ${MAX_EDIT_HOURS}`);
+      valid = false;
+    }
+
+    if (!valid) return;
 
     setSubmitting(true);
     setSubmitError(null);
@@ -136,9 +182,7 @@ export function ConfigSettingsModal({
         editPermission,
         editWindow,
         editWindowHours:
-          editPermission === "editable" && editWindow === "custom-hours"
-            ? editWindowHours
-            : config.editWindowHours,
+          isCustomHours && parsedHours !== null ? parsedHours : config.editWindowHours,
       });
       onSave(updated);
       onClose();
@@ -151,11 +195,18 @@ export function ConfigSettingsModal({
     }
   };
 
+  const hintStyle: React.CSSProperties = {
+    fontSize: 11,
+    color: "var(--text-muted, #94a3b8)",
+    marginTop: 6,
+    display: "block",
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title="Configuration Settings"
+      title={`Form Settings: ${config.name}`}
       width={520}
       footer={
         <>
@@ -190,10 +241,11 @@ export function ConfigSettingsModal({
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         {/* Form Name */}
         <div className="form-group">
-          <label className="form-label">
+          <label className="form-label" htmlFor="cfg-form-name">
             Form Name <span className="req">*</span>
           </label>
           <input
+            id="cfg-form-name"
             className={`form-input${nameError ? " err" : ""}`}
             value={name}
             onChange={(e) => {
@@ -203,314 +255,281 @@ export function ConfigSettingsModal({
             maxLength={100}
             placeholder="Enter form name"
           />
-          {nameError && (
-            <span
+          {nameError && <FieldError message={nameError} />}
+        </div>
+
+        {/* Designations — pill toggles */}
+        <div className="form-group">
+          <label className="form-label">
+            Designations{" "}
+            <span style={{ fontWeight: 400, color: "var(--text-muted, #94a3b8)" }}>
+              (same designation can have multiple forms)
+            </span>
+          </label>
+
+          {designationsLoading ? (
+            <span style={hintStyle}>Loading designations…</span>
+          ) : designationsError ? (
+            <div
               style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
                 fontSize: 12,
                 color: "var(--red, #dc2626)",
                 marginTop: 4,
-                display: "block",
               }}
             >
-              {nameError}
+              Couldn&apos;t load designations.
+              <button
+                type="button"
+                onClick={retryDesignations}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  color: "var(--blue, #1e5fa8)",
+                  fontWeight: 600,
+                  fontSize: 12,
+                  cursor: "pointer",
+                  textDecoration: "underline",
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          ) : allDesignations.length === 0 ? (
+            <span style={hintStyle}>
+              No designations in this project yet. Add them under Uploaders → Designations.
             </span>
+          ) : (
+            <>
+              {showSearch && (
+                <input
+                  className="form-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search designations…"
+                  aria-label="Search designations"
+                  style={{ fontSize: 13, marginTop: 4, marginBottom: 8 }}
+                />
+              )}
+              <div
+                role="group"
+                aria-label="Designations"
+                style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}
+              >
+                {orphanSelectedIds.map((id) => (
+                  <PillToggle
+                    key={id}
+                    label="Removed designation"
+                    title="This designation no longer exists — click to unassign"
+                    pressed
+                    onClick={() => toggleDesignation(id)}
+                  />
+                ))}
+                {visibleDesignations.map((d) => (
+                  <PillToggle
+                    key={d.id}
+                    label={d.name}
+                    pressed={selectedDesignationIds.includes(d.id)}
+                    onClick={() => toggleDesignation(d.id)}
+                  />
+                ))}
+                {query && visibleDesignations.length === 0 && (
+                  <span style={{ ...hintStyle, marginTop: 0 }}>
+                    No designations match &ldquo;{searchQuery}&rdquo;
+                  </span>
+                )}
+              </div>
+              <span style={hintStyle}>
+                {selectedDesignationIds.length === 0
+                  ? "Click to assign one or more designations"
+                  : `${selectedDesignationIds.length} selected`}
+              </span>
+            </>
           )}
         </div>
 
-        {/* Designations Multi-Select */}
-        <div className="form-group">
-          <label className="form-label">Designations</label>
-          <div ref={dropdownRef} style={{ position: "relative" }}>
-            {/* Selected chips + trigger */}
-            <div
-              onClick={() => setDropdownOpen((prev) => !prev)}
-              style={{
-                border: "1px solid var(--border, #e2e8f0)",
-                borderRadius: 6,
-                padding: "6px 8px",
-                minHeight: 38,
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 4,
-                alignItems: "center",
-                cursor: "pointer",
-                background: "var(--bg-input, #fff)",
-              }}
-            >
-              {selectedDesignationIds.length === 0 && (
-                <span style={{ color: "var(--text-muted, #94a3b8)", fontSize: 13 }}>
-                  Select designations…
-                </span>
-              )}
-              {selectedDesignationIds.map((id) => (
-                <span
-                  key={id}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                    background: "var(--primary-light, #e0e7ff)",
-                    color: "var(--primary, #4f46e5)",
-                    borderRadius: 4,
-                    padding: "2px 8px",
-                    fontSize: 12,
-                    fontWeight: 500,
-                  }}
-                >
-                  {getDesignationName(id)}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeDesignation(id);
-                    }}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: 0,
-                      fontSize: 14,
-                      lineHeight: 1,
-                      color: "var(--primary, #4f46e5)",
-                    }}
-                    aria-label={`Remove ${getDesignationName(id)}`}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-
-            {/* Dropdown */}
-            {dropdownOpen && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: "calc(100% + 4px)",
-                  left: 0,
-                  right: 0,
-                  background: "var(--bg-surface, #fff)",
-                  border: "1px solid var(--border, #e2e8f0)",
-                  borderRadius: 6,
-                  boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-                  zIndex: 50,
-                  maxHeight: 220,
-                  display: "flex",
-                  flexDirection: "column",
-                }}
-              >
-                {/* Search input */}
-                <div style={{ padding: "8px 8px 4px" }}>
-                  <input
-                    className="form-input"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search designations…"
-                    autoFocus
-                    style={{ fontSize: 13 }}
-                  />
-                </div>
-
-                {/* Options list */}
-                <div style={{ overflowY: "auto", padding: "4px 0" }}>
-                  {designationsLoading ? (
-                    <div style={{ padding: "12px 16px", fontSize: 13, color: "var(--text-muted, #94a3b8)" }}>
-                      Loading designations…
-                    </div>
-                  ) : filteredDesignations.length === 0 ? (
-                    <div style={{ padding: "12px 16px", fontSize: 13, color: "var(--text-muted, #94a3b8)" }}>
-                      {searchQuery ? "No designations match your search" : "No designations available"}
-                    </div>
-                  ) : (
-                    filteredDesignations.map((d) => {
-                      const isSelected = selectedDesignationIds.includes(d.id);
-                      return (
-                        <label
-                          key={d.id}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            padding: "6px 12px",
-                            cursor: "pointer",
-                            fontSize: 13,
-                            background: isSelected
-                              ? "var(--primary-light, #e0e7ff)"
-                              : "transparent",
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!isSelected)
-                              (e.currentTarget as HTMLElement).style.background =
-                                "var(--hover-bg, #f1f5f9)";
-                          }}
-                          onMouseLeave={(e) => {
-                            (e.currentTarget as HTMLElement).style.background = isSelected
-                              ? "var(--primary-light, #e0e7ff)"
-                              : "transparent";
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleDesignation(d.id)}
-                            style={{ accentColor: "var(--primary, #4f46e5)" }}
-                          />
-                          {d.name}
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-          <span
-            style={{
-              fontSize: 11,
-              color: "var(--text-muted, #94a3b8)",
-              marginTop: 4,
-              display: "block",
-            }}
-          >
-            Click to select one or more designations
-          </span>
-        </div>
-
         {/* Edit Permission */}
-        <div className="form-group">
-          <label className="form-label">Edit Permission</label>
+        <fieldset className="form-group" style={{ border: "none", padding: 0, margin: 0 }}>
+          <legend className="form-label">Edit Permission</legend>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                fontSize: 13,
-                cursor: "pointer",
-              }}
-            >
-              <input
-                type="radio"
+            {EDIT_PERMISSION_OPTIONS.map((opt) => (
+              <RadioOption
+                key={opt.value}
                 name="editPermission"
-                value="editable"
-                checked={editPermission === "editable"}
-                onChange={() => setEditPermission("editable")}
+                label={opt.label}
+                desc={opt.desc}
+                checked={editPermission === opt.value}
+                onChange={() => setEditPermission(opt.value)}
               />
-              Editable
-            </label>
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                fontSize: 13,
-                cursor: "pointer",
-              }}
-            >
-              <input
-                type="radio"
-                name="editPermission"
-                value="locked"
-                checked={editPermission === "locked"}
-                onChange={() => setEditPermission("locked")}
-              />
-              Locked after submit
-            </label>
+            ))}
           </div>
-        </div>
+        </fieldset>
 
         {/* Edit Window (only when editable) */}
         {editPermission === "editable" && (
-          <div className="form-group">
-            <label className="form-label">Edit Window</label>
+          <fieldset className="form-group" style={{ border: "none", padding: 0, margin: 0 }}>
+            <legend className="form-label">Edit Window</legend>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontSize: 13,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="radio"
+              {EDIT_WINDOW_OPTIONS.map((opt) => (
+                <RadioOption
+                  key={opt.value}
                   name="editWindow"
-                  value="until-checkout"
-                  checked={editWindow === "until-checkout"}
-                  onChange={() => setEditWindow("until-checkout")}
+                  label={opt.label}
+                  desc={opt.desc}
+                  checked={editWindow === opt.value}
+                  onChange={() => setEditWindow(opt.value)}
                 />
-                Until checkout
-              </label>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontSize: 13,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="radio"
-                  name="editWindow"
-                  value="custom-hours"
-                  checked={editWindow === "custom-hours"}
-                  onChange={() => setEditWindow("custom-hours")}
-                />
-                Custom hours
-              </label>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontSize: 13,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="radio"
-                  name="editWindow"
-                  value="manager-approval"
-                  checked={editWindow === "manager-approval"}
-                  onChange={() => setEditWindow("manager-approval")}
-                />
-                Manager approval
-              </label>
+              ))}
             </div>
-          </div>
+          </fieldset>
         )}
 
         {/* Edit Window Hours (only when custom-hours) */}
-        {editPermission === "editable" && editWindow === "custom-hours" && (
+        {isCustomHours && (
           <div className="form-group">
-            <label className="form-label">Edit Window Hours</label>
+            <label className="form-label" htmlFor="cfg-edit-hours">
+              Edit Window Hours <span className="req">*</span>
+            </label>
             <input
-              className="form-input"
+              id="cfg-edit-hours"
+              className={`form-input${hoursError ? " err" : ""}`}
               type="number"
-              min={0}
-              max={720}
-              value={editWindowHours}
+              inputMode="numeric"
+              min={MIN_EDIT_HOURS}
+              max={MAX_EDIT_HOURS}
+              step={1}
+              value={hoursInput}
               onChange={(e) => {
-                const val = Math.max(0, Math.min(720, Number(e.target.value)));
-                setEditWindowHours(val);
+                setHoursInput(e.target.value);
+                if (hoursError) setHoursError(null);
               }}
-              placeholder="0–720"
+              placeholder={`${MIN_EDIT_HOURS}–${MAX_EDIT_HOURS}`}
+              style={{ width: 140 }}
             />
-            <span
-              style={{
-                fontSize: 11,
-                color: "var(--text-muted, #94a3b8)",
-                marginTop: 4,
-                display: "block",
-              }}
-            >
-              How many hours after submission the form can be edited (0–720)
-            </span>
+            {hoursError ? (
+              <FieldError message={hoursError} />
+            ) : (
+              <span style={hintStyle}>
+                {parsedHours !== null
+                  ? `Editable for ${parsedHours} ${parsedHours === 1 ? "hour" : "hours"}${
+                      hoursAsDays(parsedHours) ? ` (${hoursAsDays(parsedHours)})` : ""
+                    } after submission`
+                  : `Hours after submission, ${MIN_EDIT_HOURS}–${MAX_EDIT_HOURS} (e.g. 36 = 1.5 days)`}
+              </span>
+            )}
           </div>
         )}
       </div>
     </Modal>
+  );
+}
+
+// ─── Sub-components ───────────────────────────────────────────────────────
+
+function FieldError({ message }: { message: string }) {
+  return (
+    <span
+      role="alert"
+      style={{
+        fontSize: 12,
+        color: "var(--red, #dc2626)",
+        marginTop: 4,
+        display: "block",
+      }}
+    >
+      {message}
+    </span>
+  );
+}
+
+function PillToggle({
+  label,
+  pressed,
+  onClick,
+  title,
+}: {
+  label: string;
+  pressed: boolean;
+  onClick: () => void;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      title={title}
+      onClick={onClick}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        padding: "5px 12px",
+        borderRadius: 999,
+        borderWidth: 1,
+        borderStyle: "solid",
+        borderColor: pressed ? "var(--blue, #1e5fa8)" : "var(--border, #dde6f0)",
+        background: pressed ? "var(--blue-pale, #f0f6ff)" : "var(--surface2, #f7fafd)",
+        color: pressed ? "var(--blue, #1e5fa8)" : "var(--text-mid, #3a5272)",
+        fontSize: 12,
+        fontWeight: pressed ? 600 : 500,
+        cursor: "pointer",
+        transition: "background .15s, border-color .15s, color .15s",
+      }}
+    >
+      {pressed && <span aria-hidden>✓</span>}
+      {label}
+    </button>
+  );
+}
+
+function RadioOption({
+  name,
+  label,
+  desc,
+  checked,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  desc: string;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <label
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 8,
+        fontSize: 13,
+        cursor: "pointer",
+      }}
+    >
+      <input
+        type="radio"
+        name={name}
+        checked={checked}
+        onChange={onChange}
+        style={{ marginTop: 2 }}
+      />
+      <span>
+        <span style={{ fontWeight: checked ? 600 : 500, color: "var(--text, #0c1929)" }}>
+          {label}
+        </span>
+        <span
+          style={{
+            display: "block",
+            fontSize: 11,
+            color: "var(--text-muted, #7a95b5)",
+            marginTop: 2,
+          }}
+        >
+          {desc}
+        </span>
+      </span>
+    </label>
   );
 }

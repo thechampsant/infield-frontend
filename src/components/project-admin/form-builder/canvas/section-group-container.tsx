@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { FormField } from "@/lib/form-builder/types";
+import { DragHandle } from "./drag-handle";
 
 // ─── Props ────────────────────────────────────────────────────────────────
 
@@ -85,6 +86,8 @@ export function SectionGroupContainer({
           borderBottom: "1px solid #dcfce7",
         }}
       >
+        <DragHandle fieldId={field.id} label={sectionLabel} color="#7c3aed" />
+
         {/* Collapse/Expand toggle */}
         <button
           type="button"
@@ -177,8 +180,8 @@ export function SectionGroupContainer({
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: 10,
-            padding: "12px 16px 12px 24px",
+            // Spacing comes from the DropZones between children
+            padding: "2px 16px 2px 24px",
           }}
         >
           {children}

@@ -1,6 +1,9 @@
 "use client";
 
 import type { ComponentDefinition } from "@/lib/form-builder/types";
+import { useFormBuilder } from "@/lib/form-builder/form-builder-context";
+import { DRAG_MIME } from "@/lib/form-builder/drag-drop";
+import { startDrag } from "../canvas/drop-zone";
 import {
   Type,
   AlignLeft,
@@ -88,24 +91,48 @@ export interface PaletteTileProps {
 export function PaletteTile({ component, onClick }: PaletteTileProps) {
   const IconComponent = ICON_MAP[component.icon];
   const colors = ACCENT_COLORS[component.accent] ?? ACCENT_COLORS.gray;
+  const { dispatch } = useFormBuilder();
 
   return (
-    <button
-      type="button"
+    // div, not <button>: Firefox won't start a native drag from a button
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      title={component.description}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick?.();
+        }
+      }}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData(DRAG_MIME, component.type);
+        startDrag(dispatch, {
+          type: "palette",
+          componentType: component.type,
+          overDropZoneId: null,
+        });
+      }}
+      onDragEnd={() => dispatch({ type: "SET_DRAG_STATE", dragState: null })}
+      title={`${component.description} — click or drag to add`}
       aria-label={`Add ${component.name} component`}
       style={{
         display: "flex",
-        alignItems: "center",
-        gap: 8,
+        flexDirection: "column",
+        alignItems: "flex-start",
+        gap: 6,
         width: "100%",
-        height: 44,
-        padding: "6px 10px",
+        minWidth: 0,
+        minHeight: 56,
+        padding: 8,
         borderRadius: 8,
         border: "1px solid #e2e8f0",
         background: "#ffffff",
-        cursor: "pointer",
+        cursor: "grab",
+        userSelect: "none",
+        textAlign: "left",
         transition: "border-color .15s, box-shadow .15s",
       }}
       onMouseEnter={(e) => {
@@ -120,9 +147,9 @@ export function PaletteTile({ component, onClick }: PaletteTileProps) {
       {/* Colored icon box */}
       <div
         style={{
-          width: 28,
-          height: 28,
-          minWidth: 28,
+          width: 24,
+          height: 24,
+          minWidth: 24,
           borderRadius: 6,
           background: colors.bg,
           display: "flex",
@@ -131,23 +158,23 @@ export function PaletteTile({ component, onClick }: PaletteTileProps) {
         }}
       >
         {IconComponent && (
-          <IconComponent size={14} color={colors.icon} strokeWidth={2.2} />
+          <IconComponent size={13} color={colors.icon} strokeWidth={2.2} />
         )}
       </div>
 
-      {/* Label */}
+      {/* Label — wraps to 2 lines instead of forcing the column wider */}
       <span
         style={{
-          fontSize: 12,
-          fontWeight: 500,
+          fontSize: 11,
+          fontWeight: 600,
+          lineHeight: 1.3,
           color: "#0f172a",
-          whiteSpace: "nowrap",
-          overflow: "hidden",
-          textOverflow: "ellipsis",
+          maxWidth: "100%",
+          overflowWrap: "anywhere",
         }}
       >
         {component.name}
       </span>
-    </button>
+    </div>
   );
 }

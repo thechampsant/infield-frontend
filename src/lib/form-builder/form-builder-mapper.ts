@@ -10,6 +10,9 @@
  * - Config and fields are fetched separately; this mapper combines them
  */
 
+import { calculationTokens } from "./calculation";
+import { canvasFieldOrder, validateComponentSettings } from "./component-settings";
+import { listViewColumns } from "./table-schema";
 import { fileFieldConfigToPatch, loadFileFieldConfig } from "@/lib/udf/file-field-config";
 import type { ApiFormConfig, ApiUdfField, UpdateFieldPayload } from "./form-builder-api";
 import type {
@@ -112,9 +115,11 @@ const FRONTEND_TO_API_TYPE: Record<ComponentType, string> = Object.fromEntries(
 ) as Record<ComponentType, string>;
 
 export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
-  return fields.map((field, index) => {
+  const ordered = canvasFieldOrder(fields);
+  return ordered.map((field, index) => {
+    validateComponentSettings(field);
     const componentType = frontendComponentTypeToApi(field.type);
-    const udfType = COMPONENT_TO_UDF_TYPE[field.type] ?? "STRING";
+    let udfType = COMPONENT_TO_UDF_TYPE[field.type] ?? "STRING";
 
     const config: Record<string, any> = {
       componentType,
@@ -134,8 +139,41 @@ export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
     }
 
     // Options
-    if (field.optionsSource) {
-      config.options = field.manualOptions;
+    if (field.optionsSource === "manual") config.options = field.manualOptions;
+    if (field.nativeConfig) Object.assign(config, field.nativeConfig);
+    if (field.optionsSource === "excel") {
+      config.optionSource = "excel";
+      config.options = field.excelOptions ?? field.manualOptions;
+    }
+    if (field.optionsSource === "from-master" || field.optionsSource === "from-mapping") {
+      config.options = {
+        source: field.optionsSource.replaceAll("-", "_"), masterType: field.masterEntity,
+        ...(field.optionsSource === "from-mapping" && { mappingKey: field.masterEntity }),
+        displayColumns: field.displayColumns ?? (field.masterField ? [field.masterField] : []),
+      };
+    }
+    if (field.type === "geo-fencing") config.validation = { radiusMeters: 100, latLongSource: "store-master", ...config.validation };
+    if (field.type === "time-range") config.validation = { timeFormat: "24h", ...config.validation };
+    if (field.type === "rating") config.validation = { maxStars: 5, ...config.validation };
+    if (field.type === "barcode-qr") config.validation = { codeType: "any", validateAgainstMaster: false, ...config.validation };
+    if (field.type === "number") config.validation = { allowDecimals: field.typeConfig.decimals !== 0, ...config.validation };
+    if (field.type === "checkbox") config.multiple = true;
+    if (field.required === "conditional") config.validation.requiredRules = field.requiredRules;
+    if (field.type === "alphanumeric") {
+      config.validation = { ...config.validation, pattern: "^[A-Za-z0-9]+$" };
+    }
+    if (field.type === "email") config.validation = { ...config.validation, format: "email" };
+    if (field.type === "info-label") config.content = field.content ?? "";
+    if (field.type === "conditional-logic") {
+      const next = ordered.slice(index + 1).find(f => f.parentId === field.parentId);
+      config.conditionGroups = [{ action: field.conditionAction, targetFieldIds: next ? [next.id] : [],
+        conditionRules: field.conditionRules.map(rule => ({ fieldId: rule.sourceFieldId, operator: rule.operator, value: rule.value })) }];
+    }
+    if (field.type === "calculation") {
+      udfType = "FORMULA";
+      config.scope = "row";
+      config.expression = calculationTokens(field, fields);
+      config.formula = { expression: field.formula, resultFormat: field.formulaResultFormat };
     }
     if (field.type === "dropdown" || field.type === "multi-select") {
       config.multiple = field.typeConfig.multiple ?? (field.type === "multi-select");
@@ -159,12 +197,15 @@ export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
 
     // Image-specific config (IMAGE_CAPTURE, SIGNATURE)
     if (field.type === "image-capture") {
-      const captureMode = field.typeConfig.captureMode ?? "camera";
+      const captureMode = field.typeConfig.captureMode ?? "both";
       config.source = captureMode === "live" ? "Camera" : captureMode === "gallery" ? "Gallery" : "Both";
-      config.multiple = (field.typeConfig.maxPhotos ?? 1) > 1;
+      config.multiple = (field.typeConfig.maxPhotos ?? 5) > 1;
+      config.validation = { ...config.validation, enableWatermark: field.typeConfig.watermark ?? false };
       config.maxCount = field.typeConfig.maxPhotos ?? 5;
     }
     if (field.type === "signature") {
+      config.signatureMode = true;
+      config.format = field.typeConfig.signatureFormat ?? "png";
       config.source = "Camera";
       config.multiple = false;
       config.maxCount = 1;
@@ -174,11 +215,28 @@ export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
     // validation keeps only requiredMode so legacy nested FILE keys are not written back.
     if (field.type === "file-upload") {
       Object.assign(config, toCanonicalFileConfig(field.typeConfig as Record<string, unknown>));
-      config.validation = { requiredMode: field.required === "no" ? "never" : field.required };
+      config.validation = { requiredMode: field.required === "no" ? "never" : field.required,
+        ...(field.required === "conditional" && { requiredRules: field.requiredRules }) };
+    }
+
+    const structuredSource = ["list-view", "dependent-dropdown"].includes(field.type) && field.dataSource && field.dataSource.mode !== "linked";
+    if (structuredSource && field.dataSource) {
+      const data = field.dataSource;
+      const mode = field.type === "list-view" ? "table" : "hierarchy";
+      config.dataSource = { ...data, mode, masterType: data.source.replaceAll("-", "_"),
+        customMasterName: data.customName, filterLevels: data.filterColumns, displayColumns: data.readOnlyColumns };
+      if (mode === "table") {
+        udfType = "REPEATABLE_GROUP";
+        config.fields = listViewColumns(field);
+      } else {
+        // The answer is the ordered path of selected values within this one component.
+        udfType = "SELECT";
+        config.multiple = true;
+      }
     }
 
     // API Select config — save as flat config properties (same as Claims/Sales)
-    if (field.type === "api-select" || field.type === "list-view") {
+    if (field.type === "api-select" || (field.type === "list-view" && !structuredSource)) {
       const sourceKey = field.dataSource?.customName || "";
       if (sourceKey) {
         config.dataSource = sourceKey;
@@ -205,7 +263,7 @@ export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
     }
 
     // Cascading Select config — save as flat config properties (same as Claims/Sales)
-    if (field.type === "cascading-select" || field.type === "dependent-dropdown") {
+    if (field.type === "cascading-select" || (field.type === "dependent-dropdown" && !structuredSource)) {
       const dependsOn = field.dataSource?.chainLevels?.[0] || "";
       if (dependsOn) {
         config.dependsOn = dependsOn;
@@ -232,6 +290,7 @@ export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
           : { mode: filterMode };
       }
       // If no dynamic source and no static options, provide empty options array
+      if (field.nativeConfig?.options && !sourceKey) config.options = field.nativeConfig.options;
       if (!sourceKey && !config.options) {
         config.options = [];
       }
@@ -241,11 +300,11 @@ export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
     if (field.type === "repeatable-group") {
       config.minRows = field.addMoreMin ?? 1;
       config.maxRows = field.addMoreMax ?? 10;
-      config.fields = [];
+      config.fields ??= [];
     }
 
     // Formula config
-    if (field.type === "formula") {
+    if (field.type === "formula" && !field.nativeConfig?.expression && !field.nativeConfig?.scope) {
       config.scope = "row";
       config.expression = [];
       config.precision = 2;
@@ -261,6 +320,7 @@ export function mapFieldsToSaveSchemaPayload(fields: FormField[]): any[] {
       fieldKey: field.id,
       label: field.label,
       type: udfType,
+      ...(field.type === "list-view" && structuredSource && { view_type: "table" }),
       config,
       required: field.required === "always",
       order: index,
@@ -384,12 +444,27 @@ function frontendEditWindowToApi(window: EditWindow): string {
  * Maps a backend UdfField to frontend FormField.
  * The backend `config` object is unpacked into the frontend's flat structure.
  */
+function nativeFieldConfig(field: ApiUdfField) {
+  const cfg = field.config ?? {};
+  // Keep native-only properties that have no corresponding form-builder editor.
+  if (field.type === "CASCADING_SELECT" && !cfg.sourceKey && Array.isArray(cfg.options)) return { options: cfg.options };
+  if ((cfg.componentType ?? field.type) === "FORMULA") {
+    return { scope: cfg.scope, expression: cfg.expression, precision: cfg.precision, source: cfg.source, operation: cfg.operation };
+  }
+  if ((cfg.componentType ?? field.type) === "REPEATABLE_GROUP") return { fields: cfg.fields };
+}
+
+function optionText(value: string | { value?: string; label?: string }): string {
+  return typeof value === "string" ? value : value.value ?? value.label ?? "";
+}
+
 export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
   const cfg = udf.config ?? {};
 
   // Determine required mode from boolean + config
   let required: "no" | "always" | "conditional" = "no";
-  if (udf.required) {
+  if (cfg.validation?.requiredMode === "conditional") required = "conditional";
+  else if (udf.required) {
     required = cfg.validation?.conditionalRequired ? "conditional" : "always";
   }
 
@@ -410,6 +485,7 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
 
   return {
     id: udf.fieldKey,
+    nativeConfig: nativeFieldConfig(udf),
     type: apiComponentTypeToFrontend(componentType),
     label: udf.label,
     helpText: cfg.helpText ?? "",
@@ -428,9 +504,9 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
 
     // Validation
     required,
-    requiredRules: (cfg.validation?.requiredRules ?? []).map((r: any) => ({
+    requiredRules: (cfg.validation?.requiredRules ?? (cfg.validation?.conditionalRequired ? [cfg.validation.conditionalRequired] : [])).map((r: any) => ({
       id: r.id ?? crypto.randomUUID(),
-      sourceFieldId: r.sourceFieldId ?? r.dependsOnFieldId ?? "",
+      sourceFieldId: r.sourceFieldId ?? r.dependsOnFieldId ?? r.fieldId ?? "",
       operator: r.operator ?? "equals",
       value: r.value ?? "",
     })),
@@ -439,6 +515,9 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
         ? (toCanonicalFileConfig(cfg) as TypeSpecificConfig)
         : {
             ...(cfg.validation?.typeConfig ?? cfg.validation ?? {}),
+            ...(componentType === "NUMBER" && { allowDecimals: cfg.validation?.allowDecimals ?? (cfg.validation?.decimals !== 0) }),
+            ...(componentType === "IMAGE_CAPTURE" && { watermark: cfg.validation?.enableWatermark ?? cfg.validation?.watermark }),
+            ...(componentType === "SIGNATURE" && { signatureFormat: cfg.format ?? cfg.validation?.signatureFormat }),
             ...((apiComponentTypeToFrontend(componentType) === "dropdown" ||
               apiComponentTypeToFrontend(componentType) === "multi-select") &&
             typeof cfg.multiple === "boolean"
@@ -447,16 +526,34 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
           },
 
     // Options
-    optionsSource: Array.isArray(cfg.options) ? "manual" : (cfg.options?.source ?? null),
-    manualOptions: Array.isArray(cfg.options) ? cfg.options : (cfg.values ?? cfg.options?.manualOptions ?? []),
-    excelOptionsCount: Array.isArray(cfg.options) ? 0 : (cfg.options?.excelOptionsCount ?? 0),
-    masterEntity: Array.isArray(cfg.options) ? "" : (cfg.options?.masterEntity ?? ""),
-    masterField: Array.isArray(cfg.options) ? "" : (cfg.options?.masterField ?? ""),
-    mappingParentField: Array.isArray(cfg.options) ? "" : (cfg.options?.mappingParentField ?? ""),
+    optionsSource: cfg.optionSource ?? (Array.isArray(cfg.options) ? "manual" : cfg.options?.source?.replaceAll("_", "-") ?? null),
+    manualOptions: Array.isArray(cfg.options) ? (cfg.optionSource === "excel" ? [] : cfg.options.map(optionText)) :
+      (cfg.values ?? cfg.options?.manualOptions ?? []).map(optionText),
+    excelOptions: cfg.optionSource === "excel" ? cfg.options?.map(optionText) : undefined,
+    excelOptionsCount: cfg.optionSource === "excel" ? cfg.options?.length ?? 0 : cfg.options?.excelOptionsCount ?? 0,
+    masterEntity: cfg.options?.mappingKey ?? cfg.options?.masterType ?? cfg.options?.masterEntity ?? "",
+    displayColumns: cfg.options?.displayColumns,
+    masterField: cfg.options?.displayColumns?.[0] ?? cfg.options?.masterField ?? "",
+    mappingParentField: cfg.options?.mappingParentField ?? "",
 
     // Data source — rebuild DataSourceConfig from flat config properties
     dataSource: (() => {
       const componentFe = apiComponentTypeToFrontend(componentType);
+      if (cfg.dataSource?.mode === "hierarchy" || cfg.dataSource?.mode === "table") return cfg.dataSource;
+      const stored = cfg.dataSource;
+      if ((componentFe === "list-view" || componentFe === "dependent-dropdown") && stored &&
+          typeof stored === "object" && !cfg.dependsOn && !cfg.sourceKey) {
+        return {
+          mode: componentFe === "list-view" ? "table" : "hierarchy",
+          source: (stored.masterType ?? stored.source ?? "custom").replaceAll("_", "-"),
+          customName: stored.customMasterName ?? stored.customName ?? "",
+          headers: stored.headers, rows: stored.rows, chainLevels: stored.chainLevels ?? [],
+          filterColumns: stored.filterLevels ?? stored.filterColumns ?? [], readOnlyColumns: stored.readOnlyColumns ?? [],
+          editableColumns: (stored.editableColumns ?? []).map((col: Record<string, unknown>) => ({
+            ...col, name: col.name ?? col.columnName, type: col.type ?? col.columnType ?? "text", required: col.required ?? false,
+          })),
+        };
+      }
       if (componentFe === "api-select" || componentFe === "list-view") {
         const srcKey = typeof cfg.dataSource === 'string' ? cfg.dataSource : (cfg.sourceKey ?? "");
         const filterMode = cfg.filters?.mode ?? "";
@@ -465,6 +562,7 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
           .filter(([, v]) => typeof v === 'string' && v)
           .map(([k, v]) => ({ name: k, type: "text" as const, required: false, options: [v as string] }));
         return {
+          mode: "linked" as const,
           source: "custom" as const,
           customName: srcKey,
           chainLevels: [],
@@ -480,6 +578,7 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
           .filter(([, v]) => typeof v === 'string' && v)
           .map(([k, v]) => ({ name: k, type: "text" as const, required: false, options: [v as string] }));
         return {
+          mode: "linked" as const,
           source: "custom" as const,
           customName: cfg.sourceKey ?? "",
           chainLevels: [cfg.dependsOn ?? ""],
@@ -496,10 +595,11 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
     formulaResultFormat: cfg.formula?.resultFormat ?? "number",
 
     // Layout
-    sectionLabel: cfg.sectionLabel ?? "",
+    content: cfg.content ?? "",
+    sectionLabel: cfg.sectionLabel ?? udf.label,
     addMoreLabel: cfg.buttonLabel ?? "",
-    addMoreMin: cfg.minEntries ?? 1,
-    addMoreMax: cfg.maxEntries ?? 5,
+    addMoreMin: cfg.minEntries ?? cfg.minRows ?? 1,
+    addMoreMax: cfg.maxEntries ?? cfg.maxRows ?? 5,
 
     // Toggle
     toggleOnLabel: cfg.onLabel ?? "Yes",
@@ -508,9 +608,9 @@ export function mapUdfFieldToFrontend(udf: ApiUdfField): FormField {
     // Conditional logic
     conditionAction: cfg.conditionGroups?.[0]?.action ?? "show",
     conditionRules: (cfg.conditionGroups ?? []).flatMap((group: any) =>
-      (group.conditions ?? []).map((c: any) => ({
+      (group.conditionRules ?? group.conditions ?? []).map((c: any) => ({
         id: c.id ?? crypto.randomUUID(),
-        sourceFieldId: c.sourceFieldId ?? c.dependsOnFieldId ?? "",
+        sourceFieldId: c.fieldId ?? c.sourceFieldId ?? c.dependsOnFieldId ?? "",
         operator: c.operator ?? "equals",
         value: c.value ?? "",
       }))
@@ -653,11 +753,12 @@ export function mapApiConfigToFrontend(
 }
 
 /**
- * Maps config-only data to a FormConfiguration with empty fields.
- * Used for list views where fields aren't fetched.
+ * Maps a list-endpoint config to a FormConfiguration.
+ * Uses embedded fields when the list response includes them (needed for the
+ * card's field count); otherwise fields stay empty.
  */
 export function mapApiConfigToFrontendListItem(apiConfig: ApiFormConfig): FormConfiguration {
-  return mapApiConfigToFrontend(apiConfig, []);
+  return mapApiConfigToFrontend(apiConfig, apiConfig.fields ?? []);
 }
 
 // ─── Settings Payload Builder ─────────────────────────────────────────────

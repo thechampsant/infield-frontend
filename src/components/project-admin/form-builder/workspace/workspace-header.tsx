@@ -8,6 +8,7 @@ import { useFormBuilder } from "@/lib/form-builder/form-builder-context";
 import { useProjectContext } from "@/lib/project-admin/project-context";
 import { projectAdminBase } from "@/lib/nav/nav";
 import { formBuilderService } from "@/lib/form-builder/form-builder-service";
+import { formatFieldCount } from "@/lib/form-builder/field-count";
 
 export function WorkspaceHeader() {
   const { state, dispatch } = useFormBuilder();
@@ -22,7 +23,7 @@ export function WorkspaceHeader() {
     (c) => c.id === state.activeConfigId
   );
   const formName = activeConfig?.name ?? "Untitled Form";
-  const fieldCount = activeConfig?.fields.length ?? 0;
+  const fieldCountText = formatFieldCount(activeConfig?.fields ?? []);
 
   // Undo/redo availability
   const canUndo = state.undoStack.length > 0;
@@ -102,7 +103,7 @@ export function WorkspaceHeader() {
               fontWeight: 400,
             }}
           >
-            {fieldCount} {fieldCount === 1 ? "field" : "fields"}
+            {fieldCountText}
           </span>
         </div>
       </div>

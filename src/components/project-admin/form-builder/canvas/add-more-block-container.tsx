@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import type { FormField } from "@/lib/form-builder/types";
+import { DragHandle } from "./drag-handle";
 
 // ─── Props ────────────────────────────────────────────────────────────────
 
@@ -22,17 +23,15 @@ export function AddMoreBlockContainer({
   children,
   onClick,
 }: AddMoreBlockContainerProps) {
-  const blockLabel =
-    field.addMoreLabel && field.addMoreLabel.trim()
-      ? field.addMoreLabel
-      : field.label && field.label.trim()
-        ? field.label
-        : "Untitled Block";
+  const blockLabel = field.label.trim() || "Untitled Block";
 
   const buttonLabel =
     field.addMoreLabel && field.addMoreLabel.trim()
       ? field.addMoreLabel
       : "Add More";
+
+  // Per-side borders only — mixing `border` with `borderLeft` makes React warn on rerender
+  const edge = isSelected ? "2px solid #3b82f6" : "1px solid #e2e8f0";
 
   return (
     <div
@@ -45,9 +44,9 @@ export function AddMoreBlockContainer({
       }}
       style={{
         borderRadius: 10,
-        border: isSelected
-          ? "2px solid #3b82f6"
-          : "1px solid #e2e8f0",
+        borderTop: edge,
+        borderRight: edge,
+        borderBottom: edge,
         borderLeft: "4px solid #f59e0b",
         background: isSelected
           ? "#dbeafe"
@@ -83,6 +82,8 @@ export function AddMoreBlockContainer({
           cursor: "pointer",
         }}
       >
+        <DragHandle fieldId={field.id} label={blockLabel} color="#b45309" />
+
         {/* Question number badge */}
         <span
           style={{
@@ -143,8 +144,8 @@ export function AddMoreBlockContainer({
         style={{
           display: "flex",
           flexDirection: "column",
-          gap: 10,
-          padding: "12px 16px 12px 24px",
+          // Spacing comes from the DropZones between children
+          padding: "2px 16px 2px 24px",
         }}
       >
         {children}

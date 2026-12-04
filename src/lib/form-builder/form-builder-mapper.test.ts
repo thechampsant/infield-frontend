@@ -240,3 +240,76 @@ describe("new File Upload field default", () => {
     expect(saveOne(field).config).toMatchObject({ multiple: false, maxCount: 1, allowedExtensions: [] });
   });
 });
+
+describe("component settings through publish and reopen", () => {
+  it("retains manual, imported, master and mapping option sources", () => {
+    const imported = makeField({ type: "dropdown", optionsSource: "excel", excelOptions: ["001", "A, B"] });
+    const restored = mapUdfFieldToFrontend(saveOne(imported));
+    expect(restored).toMatchObject({ optionsSource: "excel", excelOptionsCount: 2, excelOptions: imported.excelOptions });
+    for (const type of ["from-master", "from-mapping"] as const) {
+      const entity = type === "from-master" ? "store-master" : "store-mapping";
+      const field = makeField({ type: "multi-select", optionsSource: type, masterEntity: entity, displayColumns: ["Store Code", "City"] });
+      expect(mapUdfFieldToFrontend(saveOne(field))).toMatchObject({ optionsSource: type, masterEntity: entity, displayColumns: field.displayColumns });
+    }
+  });
+
+  it("publishes and reopens a custom hierarchy and a table with typed columns", () => {
+    const data = { source: "custom" as const, customName: "Geography", headers: ["State", "City"], rows: [["Karnataka", "Bengaluru"]],
+      chainLevels: ["State", "City"], filterColumns: ["State"], readOnlyColumns: ["City"],
+      editableColumns: [{ name: "Qty", type: "number" as const, required: true, min: 0, max: 100 }] };
+    const hierarchy = saveOne(makeField({ type: "dependent-dropdown", dataSource: { ...data, mode: "hierarchy" } }));
+    expect(hierarchy.type).toBe("SELECT");
+    expect(mapUdfFieldToFrontend(hierarchy).dataSource).toMatchObject(data);
+    const table = saveOne(makeField({ type: "list-view", dataSource: { ...data, mode: "table" } }));
+    expect(table.type).toBe("REPEATABLE_GROUP");
+    expect(table.config.fields[1]).toMatchObject({ label: "Qty", type: "NUMBER", required: true, config: { validation: { minValue: 0, maxValue: 100 } } });
+    expect(mapUdfFieldToFrontend(table).dataSource).toMatchObject(data);
+  });
+
+  it("keeps the parent of an existing linked dropdown on republish", () => {
+    const legacy = { fieldKey: "child", label: "City", type: "CASCADING_SELECT", order: 1, status: true, required: false,
+      config: { componentType: "DEPENDENT_DROPDOWN", dependsOn: "state", options: [{ value: "LA", parentValue: "CA" }] } };
+    const field = mapUdfFieldToFrontend(legacy);
+    expect(field.dataSource?.mode).toBe("linked");
+    expect(saveOne(field)).toMatchObject({ type: "CASCADING_SELECT", config: legacy.config });
+  });
+
+  it("compiles calculation references and SUM to native formula tokens", () => {
+    const qty = makeField({ id: "qty", type: "number", label: "Qty" });
+    const field = makeField({ id: "amount", type: "calculation", order: 1, formula: "SUM({Qty} × 2, 3)", formulaResultFormat: "currency" });
+    const saved = mapFieldsToSaveSchemaPayload([qty, field])[1];
+    expect(saved.type).toBe("FORMULA");
+    expect(saved.config.expression).toEqual([{ type: "paren", paren: "OPEN" }, { type: "field", fieldKey: "qty" },
+      { type: "operator", operator: "MULTIPLY" }, { type: "constant", value: 2 }, { type: "operator", operator: "ADD" },
+      { type: "constant", value: 3 }, { type: "paren", paren: "CLOSE" }]);
+    expect(mapUdfFieldToFrontend(saved)).toMatchObject({ formula: field.formula, formulaResultFormat: "currency" });
+    expect(() => saveOne(field)).toThrow("unique numeric field");
+  });
+
+  it("publishes block targets, operators and conditional requirements", () => {
+    const rule = { id: "r", sourceFieldId: "tier", operator: "contains" as const, value: "Gold" };
+    const fields = [makeField({ id: "tier", type: "dropdown" }),
+      makeField({ id: "logic", order: 1, type: "conditional-logic", conditionAction: "hide", conditionRules: [rule] }),
+      makeField({ id: "sign", order: 2, type: "signature", required: "conditional", requiredRules: [rule], typeConfig: { signatureFormat: "jpeg" } })];
+    const [, logic, signature] = mapFieldsToSaveSchemaPayload(fields);
+    expect(logic.config.conditionGroups[0].targetFieldIds).toEqual(["sign"]);
+    expect(mapUdfFieldToFrontend(logic)).toMatchObject({ conditionAction: "hide", conditionRules: [{ sourceFieldId: "tier", operator: "contains" }] });
+    expect(signature.config).toMatchObject({ signatureMode: true, format: "jpeg" });
+    expect(mapUdfFieldToFrontend(signature)).toMatchObject({ required: "conditional", requiredRules: [rule] });
+  });
+
+  it.each([
+    ["geo-fencing", { radiusMeters: 200, latLongSource: "user-master" }],
+    ["phone", { countryCode: "+91" }], ["number", { allowDecimals: false }],
+    ["gps-location", { accuracyMeters: 15 }], ["image-capture", { watermark: true }],
+    ["barcode-qr", { codeType: "qr", barcodeMaster: "product-master", validateAgainstMaster: true }],
+  ] as const)("restores %s settings", (type, typeConfig) => {
+    expect(mapUdfFieldToFrontend(saveOne(makeField({ type, typeConfig }))).typeConfig).toMatchObject(typeConfig);
+  });
+
+  it("retains instruction text and repeat controls", () => {
+    expect(mapUdfFieldToFrontend(saveOne(makeField({type: "info-label", content: "Count every shelf."}))).content).toBe("Count every shelf.");
+    expect(mapUdfFieldToFrontend(saveOne(makeField({type: "add-more-block", addMoreMin: 0, addMoreMax: 8, addMoreLabel: "+ Add shelf"}))))
+      .toMatchObject({ addMoreMin: 0, addMoreMax: 8, addMoreLabel: "+ Add shelf" });
+  });
+});
