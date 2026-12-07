@@ -94,12 +94,12 @@ export function SectionOutputSettings({
                   hint: "Preview first",
                   ariaLabel: "Load then Export",
                 },
-                {
-                  value: "both",
-                  label: "Both",
-                  hint: "Preview + download",
-                  ariaLabel: "Both (Preview + Download)",
-                },
+                // {
+                //   value: "both",
+                //   label: "Both",
+                //   hint: "Preview + download",
+                //   ariaLabel: "Both (Preview + Download)",
+                // },
               ] as const
             ).map((opt) => {
               const selected = outputSettings.exportBehaviour === opt.value;
