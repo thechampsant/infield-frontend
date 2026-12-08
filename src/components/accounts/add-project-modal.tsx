@@ -251,7 +251,12 @@ export function AddProjectModal({
           ) : (
             <>
               <fieldset disabled={submitting} style={{ border: 0, padding: 0, margin: 0 }} inert={submitting}>
-                <BulkUploadTab onDownload={downloadTemplate} file={file} onFileChange={selectFile} />
+                <BulkUploadTab
+                  instructions="Enter one project name and contact email per row for this account. Upload up to 500 projects in a file of 2 MB or less."
+                  onDownload={downloadTemplate}
+                  file={file}
+                  onFileChange={selectFile}
+                />
               </fieldset>
               {result && (
                 <div role="status" className="if2-banner info">

@@ -3,13 +3,13 @@
 import { useRef, useState } from "react";
 
 export function BulkUploadTab({
-  templateHref,
+  instructions,
   onDownload,
   file,
   onFileChange,
 }: {
-  templateHref?: string;
-  onDownload?: () => void;
+  instructions: string;
+  onDownload: () => void;
   file: File | null;
   onFileChange: (file: File | null) => void;
 }) {
@@ -28,11 +28,9 @@ export function BulkUploadTab({
   return (
     <div>
       <div style={{ marginBottom: "var(--if2-sp-16)" }}>
-        {onDownload ? (
-          <button type="button" className="btn btn-secondary w-full" onClick={onDownload}>{downloadLabel}</button>
-        ) : (
-          <a className="btn btn-secondary w-full" href={templateHref} download>{downloadLabel}</a>
-        )}
+        <button type="button" className="btn btn-secondary w-full" onClick={onDownload}>
+          {downloadLabel}
+        </button>
       </div>
 
       <div className="if2-banner info">
@@ -41,9 +39,7 @@ export function BulkUploadTab({
           <line x1="12" y1="16" x2="12" y2="12" />
           <line x1="12" y1="8" x2="12.01" y2="8" />
         </svg>
-        {onDownload
-          ? "Enter one project name and contact email per row for this account. Upload up to 500 projects in a file of 2 MB or less."
-          : "Bulk account upload is currently unavailable."}
+        {instructions}
       </div>
 
       <div
@@ -85,7 +81,7 @@ export function BulkUploadTab({
           ref={inputRef}
           type="file"
           aria-label="Select upload file"
-          accept={onDownload ? ".xlsx" : ".xlsx,.xls,.csv"}
+          accept=".xlsx"
           style={{ display: "none" }}
           onChange={(e) => {
             onFileChange(e.target.files?.[0] ?? null);

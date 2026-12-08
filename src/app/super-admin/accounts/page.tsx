@@ -338,6 +338,7 @@ export default function AccountsPage() {
         isOpen={addAccountOpen}
         onClose={() => setAddAccountOpen(false)}
         onCreate={handleCreateAccount}
+        onBulkCreated={fetchAccounts}
       />
       <AddProjectModal
         isOpen={addProjectFor !== null}

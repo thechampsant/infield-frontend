@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { formatApiError } from "@/lib/api";
+import { apiClient } from "@/lib/api/api-client";
+import { downloadBlob } from "@/lib/api/upload-audit-service";
 import { BulkUploadTab } from "./bulk-upload-tab";
 
 export interface AccountFormValues {
@@ -10,14 +12,23 @@ export interface AccountFormValues {
   email: string;
 }
 
+interface AccountUploadResult {
+  successCount: number;
+  invalidCount: number;
+  successes: { row: number; accountName: string; accountCode: string }[];
+  errors: { row: number; errors: string[] }[];
+}
+
 export function AddAccountModal({
   isOpen,
   onClose,
   onCreate,
+  onBulkCreated,
 }: {
   isOpen: boolean;
   onClose: () => void;
   onCreate: (data: AccountFormValues) => Promise<void>;
+  onBulkCreated: () => Promise<void>;
 }) {
   const [tab, setTab] = useState<"individual" | "bulk">("individual");
   const [form, setForm] = useState<AccountFormValues>({
@@ -27,6 +38,7 @@ export function AddAccountModal({
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
+  const [result, setResult] = useState<AccountUploadResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -35,6 +47,7 @@ export function AddAccountModal({
       setForm({ accountName: "", phone: "", email: "" });
       setErrors({});
       setFile(null);
+      setResult(null);
       setSubmitting(false);
     }
   }, [isOpen]);
@@ -54,8 +67,47 @@ export function AddAccountModal({
     return Object.keys(next).length === 0;
   }
 
+  function selectFile(selected: File | null) {
+    setResult(null);
+    setErrors({});
+    if (selected && !/\.xlsx$/i.test(selected.name)) {
+      setFile(null);
+      setErrors({ form: "Choose an Excel (.xlsx) file." });
+      return;
+    }
+    setFile(selected);
+  }
+
+  async function downloadTemplate() {
+    setErrors({});
+    try {
+      const blob = await apiClient.getBlob("/api/v1/accounts/bulk/template");
+      downloadBlob(blob, "Account_Bulk_Upload_Template.xlsx");
+    } catch (err) {
+      setErrors({ form: formatApiError(err, "Failed to download the account template") });
+    }
+  }
+
   async function handleSubmit() {
-    if (tab === "bulk") return;
+    if (submitting) return;
+    if (tab === "bulk") {
+      if (!file) return;
+      setSubmitting(true);
+      setErrors({});
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const report = await apiClient.postFormData<AccountUploadResult>("/api/v1/accounts/bulk/excel", formData);
+        setResult(report);
+        setFile(null);
+        if (report.successCount) await onBulkCreated();
+      } catch (err) {
+        setErrors({ form: formatApiError(err, "Failed to upload accounts") });
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (!validate()) return;
     setSubmitting(true);
     try {
@@ -77,13 +129,13 @@ export function AddAccountModal({
     <div
       className="modal-overlay"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!submitting && e.target === e.currentTarget) onClose();
       }}
     >
       <div className="modal-card">
         <div className="modal-header">
           <div className="modal-title">Add Account</div>
-          <button className="modal-close" aria-label="Close" onClick={onClose}>
+          <button className="modal-close" aria-label="Close" onClick={onClose} disabled={submitting}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -95,13 +147,15 @@ export function AddAccountModal({
           <div className="modal-tabs" role="tablist">
             <button
               className={`modal-tab ${tab === "individual" ? "active" : ""}`}
-              onClick={() => setTab("individual")}
+              disabled={submitting}
+              onClick={() => { setErrors({}); setTab("individual"); }}
             >
               Individual
             </button>
             <button
               className={`modal-tab ${tab === "bulk" ? "active" : ""}`}
-              onClick={() => setTab("bulk")}
+              disabled={submitting}
+              onClick={() => { setErrors({}); setTab("bulk"); }}
             >
               Bulk Upload
             </button>
@@ -184,24 +238,49 @@ export function AddAccountModal({
               </div>
             </div>
           ) : (
-            <BulkUploadTab
-              templateHref="/templates/account-bulk-template.csv"
-              file={file}
-              onFileChange={setFile}
-            />
+            <>
+              {!submitting && (
+                <BulkUploadTab
+                  instructions="Enter one account name and contact email per row. Upload up to 500 accounts in a file of 2 MB or less."
+                  onDownload={downloadTemplate}
+                  file={file}
+                  onFileChange={selectFile}
+                />
+              )}
+              {result && (
+                <div className="if2-banner info" role="status">
+                  <div>
+                    {result.successCount} created, {result.invalidCount} failed.
+                    {result.successes.length > 0 && (
+                      <details>
+                        <summary>Created accounts</summary>
+                        <ul>{result.successes.map(({ row, accountName, accountCode }) => (
+                          <li key={row}>Row {row} · {accountName} ({accountCode})</li>
+                        ))}</ul>
+                      </details>
+                    )}
+                    {result.errors.length > 0 && (
+                      <ul>{result.errors.map(({ row, errors }) => (
+                        <li key={row}>Row {row} · {errors.join(", ")}</li>
+                      ))}</ul>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
 
         <div className="modal-footer">
           <button className="btn btn-secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            {tab === "bulk" && result ? "Done" : "Cancel"}
           </button>
           <button
             className="btn btn-primary"
             onClick={handleSubmit}
-            disabled={submitting || tab === "bulk"}
+            disabled={submitting || (tab === "bulk" && !file)}
           >
-            {submitting ? "Creating…" : "Create Account"}
+            {submitting ? "Creating…" : tab === "bulk" ? "Create Accounts" : "Create Account"}
           </button>
         </div>
       </div>
