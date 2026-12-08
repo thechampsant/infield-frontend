@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, Download, Filter, Loader2, Play } from "lucide-react";
+import { ArrowLeft, CalendarDays, Download, Filter, Loader2, Pencil, Play } from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
 import { orientReportService } from "@/lib/api/orient-report-service";
 import {
@@ -39,6 +41,8 @@ import {
 } from "@/lib/reports/report-filter-helpers";
 import { ReportDataTable } from "./report-data-table";
 import { ReportExportBanners } from "./report-export-banners";
+import { setCachedReportTitle } from "@/lib/reports/report-nav-state";
+import { useOptionalReportsShell } from "../reports-shell";
 import {
   REPORT_DATE_PRESETS,
   resolveReportDefaultDateRange,
@@ -60,6 +64,7 @@ export function ReportViewPage({
   const router = useRouter();
   const baseUrl = `/project-admin/${accountCode}/${projectCode}/reports`;
   const { projectId: contextProjectId } = useProjectContext();
+  const reportsShell = useOptionalReportsShell();
 
   const [config, setConfig] = useState<ReportConfigDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -129,6 +134,9 @@ export function ReportViewPage({
         const cfg = await reportConfigService.getConfig(reportId);
         if (!mounted) return;
         setConfig(cfg);
+        if (cfg.reportName) {
+          setCachedReportTitle(reportId, cfg.reportName);
+        }
         setFilterValues(Object.fromEntries(
           (cfg.filters || [])
             .filter((filter) => filter.controlType === "date-range")
@@ -311,27 +319,48 @@ export function ReportViewPage({
     );
   }
 
-  const isDirectExport = config.outputSettings?.exportBehaviour === "direct";
-  const exportDisabled = !isDirectExport && !dataLoaded;
+  const exportBehaviour: string | undefined = config.outputSettings?.exportBehaviour;
+  const isDirectExport = exportBehaviour === "direct";
+  const exportDisabled =
+    exportBehaviour !== "direct" && exportBehaviour !== "both" && !dataLoaded;
   const preparingExport = startingExport || isExportJobInProgress(exportJob?.status);
 
   return (
-    <div className="mx-auto max-w-7xl">
-      <div className="mb-6">
-        <button
-          type="button"
-          onClick={() => router.push(baseUrl)}
-          className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#3a5272] hover:text-[#1e5fa8]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to Reports
-        </button>
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1e5fa8]">Report Viewer</p>
-        <h1 className="mt-1 text-2xl font-bold text-[#0c1929]">{config.reportName}</h1>
-        {config.description && (
-          <p className="mt-1 max-w-3xl text-sm leading-6 text-[#3a5272]">{config.description}</p>
-        )}
-      </div>
+    <div className={reportsShell ? "mx-auto max-w-6xl" : "mx-auto max-w-7xl"}>
+      {reportsShell?.headerActionsEl
+        ? createPortal(
+            <Link
+              href={`${baseUrl}/${reportId}/edit`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#c8d8eb] bg-white px-3.5 py-2 text-xs font-bold text-[#3a5272] transition hover:border-[#1e5fa8] hover:bg-[#f7fafd] hover:text-[#1e5fa8]"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit Report
+            </Link>,
+            reportsShell.headerActionsEl,
+          )
+        : null}
+
+      {!reportsShell ? (
+        <div className="mb-6">
+          <button
+            type="button"
+            onClick={() => router.push(baseUrl)}
+            className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#3a5272] hover:text-[#1e5fa8]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to Reports
+          </button>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#1e5fa8]">Report Viewer</p>
+          <h1 className="mt-1 text-2xl font-bold text-[#0c1929]">{config.reportName}</h1>
+          {config.description && (
+            <p className="mt-1 max-w-3xl text-sm leading-6 text-[#3a5272]">{config.description}</p>
+          )}
+        </div>
+      ) : config.description ? (
+        <p className="mb-4 max-w-3xl text-sm leading-6 text-[#3a5272]">
+          {config.description}
+        </p>
+      ) : null}
 
       <section className="mb-4 rounded-lg border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
         <div className="mb-3 flex items-center gap-2">

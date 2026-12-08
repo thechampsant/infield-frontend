@@ -54,7 +54,7 @@ describe("policy monthly auto-approval editor", () => {
     expect(html).toContain("Configure and save an approval workflow");
     expect(html).toContain("Download Template");
     expect(html).toContain('title="Save monthly auto-approval settings before uploading dates."');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Upload Dates<\/button>/s);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>)[\s\S])*Upload Dates<\/button>/);
   });
 
   it("shows the saved shared dates and upload controls when reopened", () => {
@@ -67,6 +67,6 @@ describe("policy monthly auto-approval editor", () => {
     expect(html).not.toContain("Existing per-type rules apply until you save these settings.");
     expect(html).toContain('value="2"');
     expect(html).toContain("Remove bypass date 2026-12-15");
-    expect(html).toMatch(/<button(?![^>]*disabled=)[^>]*>(?:(?!<\/button>).)*Upload Dates<\/button>/s);
+    expect(html).toMatch(/<button(?![^>]*disabled=)[^>]*>(?:(?!<\/button>)[\s\S])*Upload Dates<\/button>/);
   });
 });
