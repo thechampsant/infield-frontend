@@ -745,6 +745,8 @@ export default function AccountDetailPage() {
       <AddProjectModal
         isOpen={addProjectOpen}
         accountName={account.name}
+        accountId={account.id}
+        onBulkCreated={() => loadProjects(account.code)}
         onClose={() => setAddProjectOpen(false)}
         onCreate={handleCreateProject}
       />

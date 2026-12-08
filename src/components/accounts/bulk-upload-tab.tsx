@@ -2,35 +2,37 @@
 
 import { useRef, useState } from "react";
 
-/**
- * Shared Bulk Upload tab used by the Add Account / Add Project modals.
- * Provides the template download link, drop zone, and selected-file card.
- * The backend bulk endpoints are not yet available (see api-docs.json), so
- * the parent surfaces a "pending backend" message on submit.
- */
 export function BulkUploadTab({
   templateHref,
+  onDownload,
   file,
   onFileChange,
 }: {
-  templateHref: string;
+  templateHref?: string;
+  onDownload?: () => void;
   file: File | null;
   onFileChange: (file: File | null) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  const downloadLabel = <>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+    Download Excel Template
+  </>;
+
   return (
     <div>
       <div style={{ marginBottom: "var(--if2-sp-16)" }}>
-        <a className="btn btn-secondary w-full" href={templateHref} download>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-          Download Excel Template
-        </a>
+        {onDownload ? (
+          <button type="button" className="btn btn-secondary w-full" onClick={onDownload}>{downloadLabel}</button>
+        ) : (
+          <a className="btn btn-secondary w-full" href={templateHref} download>{downloadLabel}</a>
+        )}
       </div>
 
       <div className="if2-banner info">
@@ -39,13 +41,22 @@ export function BulkUploadTab({
           <line x1="12" y1="16" x2="12" y2="12" />
           <line x1="12" y1="8" x2="12.01" y2="8" />
         </svg>
-        Bulk upload is not available on the live API yet (no bulk import
-        endpoints in Swagger). Individual create uses live CRUD; phone is
-        collected in the form until the backend adds that field.
+        {onDownload
+          ? "Enter one project name and contact email per row for this account. Upload up to 500 projects in a file of 2 MB or less."
+          : "Bulk account upload is currently unavailable."}
       </div>
 
       <div
         className="upload-area"
+        role="button"
+        tabIndex={0}
+        aria-label="Choose an upload file"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         onClick={() => inputRef.current?.click()}
         onDragOver={(e) => {
           e.preventDefault();
@@ -73,9 +84,13 @@ export function BulkUploadTab({
         <input
           ref={inputRef}
           type="file"
-          accept=".xlsx,.xls,.csv"
+          aria-label="Select upload file"
+          accept={onDownload ? ".xlsx" : ".xlsx,.xls,.csv"}
           style={{ display: "none" }}
-          onChange={(e) => onFileChange(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            onFileChange(e.target.files?.[0] ?? null);
+            e.target.value = "";
+          }}
         />
       </div>
 

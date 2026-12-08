@@ -80,7 +80,7 @@ export default function AccountsPage() {
               page: 1,
               pageSize: 100,
             });
-            return [account.id, res.items.length] as const;
+            return [account.id, res.total] as const;
           } catch {
             return [account.id, account.projectsActiveCount] as const;
           }
@@ -105,6 +105,7 @@ export default function AccountsPage() {
     try {
       const api = getAdminApi();
       const res = await api.listProjects(account.code, { pageSize: 100 });
+      setProjectCountsByAccount((prev) => ({ ...prev, [account.id]: res.total }));
       setProjectsByAccount((prev) => ({
         ...prev,
         [account.id]: { items: res.items, loading: false, error: null },
@@ -341,6 +342,8 @@ export default function AccountsPage() {
       <AddProjectModal
         isOpen={addProjectFor !== null}
         accountName={addProjectFor?.name ?? ""}
+        accountId={addProjectFor?.id ?? ""}
+        onBulkCreated={async () => { if (addProjectFor) await loadProjects(addProjectFor); }}
         onClose={() => setAddProjectFor(null)}
         onCreate={handleCreateProject}
       />
