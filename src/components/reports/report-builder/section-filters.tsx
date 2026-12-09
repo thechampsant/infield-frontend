@@ -96,9 +96,9 @@ export function SectionFilters({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-gray-500">
-        Select fields to use as runtime filters on the Report View. Max 20 filters.
-      </p>
+      <div className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff] px-3.5 py-3 text-xs leading-5 text-[#1e3a5f]">
+        Pick fields to enable as filters. Users running this report will see them as input controls. Tip: typical picks are date range, region, user name, and store name.
+      </div>
       <FieldPickerPanel
         availableFields={filterablePrimary}
         sourceKey={primarySourceKey}

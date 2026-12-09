@@ -932,7 +932,7 @@ export function ReportBuilderPage({
           <SectionCard
             number={3}
             title="Fields & Columns"
-            subtitle="Choose and configure report columns"
+            subtitle="Choose columns and configure calculated fields"
             badge={
               selectedColumns.length > 0
                 ? `${selectedColumns.length} column${selectedColumns.length === 1 ? "" : "s"}`
@@ -948,25 +948,14 @@ export function ReportBuilderPage({
             onSelectionChange={setSelectedColumns}
             errors={errors}
           />
-        </SectionCard>
-
-          {/* Section 4: Calculated Fields */}
-          <SectionCard
-            number={4}
-            title="Calculated Fields"
-            subtitle="Add derived fields using formulas"
-            badge={
-              calculatedFieldsEnabled && calculatedFields.length > 0
-                ? `${calculatedFields.length} field${calculatedFields.length === 1 ? "" : "s"}`
-                : undefined
-            }
-          >
-          <SectionCalculatedFields
-            enabled={calculatedFieldsEnabled}
-            calculatedFields={calculatedFields}
-            onToggle={setCalculatedFieldsEnabled}
-            onFieldsChange={setCalculatedFields}
-            availableFieldKeys={[
+          <div className="mt-6 border-t border-[#eef3f9] pt-5">
+            <h4 className="mb-3 text-sm font-bold text-[#0c1929]">Calculated Fields</h4>
+            <SectionCalculatedFields
+              enabled={calculatedFieldsEnabled}
+              calculatedFields={calculatedFields}
+              onToggle={setCalculatedFieldsEnabled}
+              onFieldsChange={setCalculatedFields}
+              availableFieldKeys={[
                 ...visiblePrimaryFields.map((f) => ({
                   fieldKey: f.fieldKey,
                   displayName: f.displayName,
@@ -979,13 +968,14 @@ export function ReportBuilderPage({
                   fieldType: f.fieldType,
                   sourceKey: secondarySourceKey,
                 })),
-            ]}
-          />
+              ]}
+            />
+          </div>
         </SectionCard>
 
-          {/* Section 5: Filters */}
+          {/* Section 4: Filters */}
           <SectionCard
-            number={5}
+            number={4}
             title="Filters"
             subtitle="Configure runtime filter controls"
             badge={
@@ -1004,9 +994,9 @@ export function ReportBuilderPage({
           />
         </SectionCard>
 
-          {/* Section 6: Output Settings */}
+          {/* Section 5: Output Settings */}
           <SectionCard
-            number={6}
+            number={5}
             title="Output Settings"
             subtitle="File format and export behaviour"
           >
@@ -1016,17 +1006,17 @@ export function ReportBuilderPage({
           />
         </SectionCard>
 
-          {/* Section 7: Schedule & Share (Placeholder) */}
+          {/* Section 6: Schedule & Share (Placeholder) */}
         <SectionPlaceholder
-            sectionNumber={7}
+            sectionNumber={6}
           title="Schedule & Share"
           description="Automate report generation and share with team members on a schedule."
             variant="schedule"
         />
 
-          {/* Section 8: AI Assist (Placeholder) */}
+          {/* Section 7: AI Assist (Placeholder) */}
         <SectionPlaceholder
-            sectionNumber={8}
+            sectionNumber={7}
           title="AI Assist"
           description="Get AI-powered suggestions for report configuration and data insights."
             variant="ai"

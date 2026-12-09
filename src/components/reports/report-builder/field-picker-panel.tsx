@@ -214,6 +214,13 @@ export function FieldPickerPanel({
     onSelectionChange([]);
   }, [onSelectionChange]);
 
+  const removeAll = useCallback(() => {
+    if (typeof window !== "undefined" && selectedFields.length > 0 && !window.confirm(`Remove all ${selectedTitle.toLowerCase()}?`)) {
+      return;
+    }
+    onSelectionChange([]);
+  }, [onSelectionChange, selectedFields.length, selectedTitle]);
+
   // Remove a single field
   const removeField = useCallback(
     (index: number) => {
@@ -426,7 +433,7 @@ export function FieldPickerPanel({
             {selectedFields.length > 0 && (
               <button
                 type="button"
-                onClick={clearAll}
+                onClick={removeAll}
                 className="text-xs font-semibold text-[#e8382d]/80 hover:text-[#e8382d]"
               >
                 Remove all
