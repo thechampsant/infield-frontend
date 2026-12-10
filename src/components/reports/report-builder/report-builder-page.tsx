@@ -737,7 +737,7 @@ export function ReportBuilderPage({
         </SectionCard>
 
         {/* Section 2: Base Dataset */}
-        <SectionCard number={2} title="Base Dataset" subtitle="Select primary and secondary data sources">
+        <SectionCard number={2} title="Base Dataset" subtitle="Choose what the report is about">
           <SectionBaseDataset
             dataSources={dataSources}
             primarySourceKey={primarySourceKey}
