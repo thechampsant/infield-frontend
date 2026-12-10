@@ -164,8 +164,9 @@ export function SectionBaseDataset({
   const secondaryLinkOptions = linkFieldOptions(secondaryFields, joinConfig?.secondaryKeyField);
 
   return (
-    <div className="space-y-5">
-      {/* Primary Source */}
+    <div className="space-y-5" style={{ colorScheme: "light" }}>
+      {/* Primary source and secondary source toggle */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">
           Report on <span className="text-red-500">*</span>
@@ -189,9 +190,23 @@ export function SectionBaseDataset({
         )}
       </div>
 
+      <label className="flex h-10 cursor-pointer items-center justify-between rounded-md border border-blue-100 bg-blue-50 px-3 md:mt-5">
+        <span>
+          <span className="block text-xs font-semibold text-gray-900">Enable Secondary Source Base</span>
+          <span className="block text-[11px] text-gray-500">Join another dataset with the primary source</span>
+        </span>
+        <input
+          type="checkbox"
+          checked={secondaryEnabled}
+          onChange={(e) => onSecondaryToggle(e.target.checked)}
+          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+        />
+      </label>
+      </div>
+
       {/* Form (FORM_BUILDER only): locks the report to one form's submissions and fields */}
       {isFormBuilderSource && (
-        <div>
+        <div className="md:w-1/2">
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Form <span className="text-red-500">*</span>
           </label>
@@ -224,18 +239,9 @@ export function SectionBaseDataset({
       )}
 
       {/* Second source: hidden until asked for */}
-      {!secondaryEnabled ? (
-        primarySourceKey && (
-          <button
-            type="button"
-            onClick={() => onSecondaryToggle(true)}
-            className="text-sm font-medium text-[#1e5fa8] hover:underline"
-          >
-            + Add data from another source
-          </button>
-        )
-      ) : (
+      {secondaryEnabled && (
         <div className="space-y-4 border-t border-gray-100 pt-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">Also show data from</label>
             <select
@@ -263,6 +269,7 @@ export function SectionBaseDataset({
               <option value="right">Right join</option>
               <option value="inner">Inner join</option>
             </select>
+          </div>
           </div>
 
           {secondarySourceKey && !showLinkFields && (
@@ -355,7 +362,7 @@ export function SectionBaseDataset({
         </label>
 
         {dynamicUdf.enabled && (
-          <div className="mt-3 grid grid-cols-2 gap-4">
+          <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
             <label className="text-sm font-medium text-gray-700">
               Schema Key
               <input
@@ -393,39 +400,41 @@ export function SectionBaseDataset({
 
       {/* Date Filter Field */}
       <div className="border-t border-gray-100 pt-4">
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Date Range Filter Field
-        </label>
-        <select
-          value={dateFilter.fieldKey || ""}
-          onChange={(e) => {
-            const field = primaryFields.find((item) => item.fieldKey === e.target.value);
-            onDateFilterChange(
-              field
-                ? {
-                    fieldKey: field.fieldKey,
-                    sourceKey: primarySourceKey,
-                    valueType: field.valueKind === "dateTimeObject" ? "istDateInfo" : undefined,
-                    timezone: field.formatter?.timezone || "Asia/Kolkata",
-                  }
-                : {},
-            );
-          }}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-        >
-          <option value="">Use source default date</option>
-          {dateFields.map((field) => (
-            <option key={field.fieldKey} value={field.fieldKey}>
-              {field.displayName}
-            </option>
-          ))}
-        </select>
+        <div className="w-full md:w-1/2">
+          <label className="mb-1 block text-sm font-medium text-gray-700">
+            Date Range Filter Field
+          </label>
+          <select
+            value={dateFilter.fieldKey || ""}
+            onChange={(e) => {
+              const field = primaryFields.find((item) => item.fieldKey === e.target.value);
+              onDateFilterChange(
+                field
+                  ? {
+                      fieldKey: field.fieldKey,
+                      sourceKey: primarySourceKey,
+                      valueType: field.valueKind === "dateTimeObject" ? "istDateInfo" : undefined,
+                      timezone: field.formatter?.timezone || "Asia/Kolkata",
+                    }
+                  : {},
+              );
+            }}
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
+            <option value="">Use source default date</option>
+            {dateFields.map((field) => (
+              <option key={field.fieldKey} value={field.fieldKey}>
+                {field.displayName}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Data Scope */}
       <div className="border-t border-gray-100 pt-4">
         <h4 className="text-sm font-medium text-gray-700 mb-3">Data Scope</h4>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             { key: "activeUsers", label: "Active Users" },
             { key: "inactiveUsers", label: "Inactive Users" },
