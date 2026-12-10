@@ -9,6 +9,7 @@ import {
   type ProjectModuleState,
 } from "@/lib/api/feature-config-service";
 import { connectConfigService } from "@/lib/api/connect-config-service";
+import { documentsConfigModuleKey, documentsConfigService } from "@/lib/api/documents-config-service";
 import { leaveConfigService } from "@/lib/api/leave-config-service";
 import { odConfigService } from "@/lib/api/od-config-service";
 import {
@@ -49,7 +50,7 @@ export function ModulesConfigurationPage() {
     setLoading(true);
     setError(null);
     try {
-      const [list, rawConfig, salesConfigs, stockConfigs, targetConfigs, storeProfileConfigs] =
+      const [list, rawConfig, salesConfigs, stockConfigs, targetConfigs, storeProfileConfigs, documentsConfigs] =
         await Promise.all([
           featureConfigService.getByProject(projectId),
           featureConfigService.getRawByProject(projectId),
@@ -57,6 +58,7 @@ export function ModulesConfigurationPage() {
           stockConfigService.list(projectId).catch(() => []),
           targetVsAchievementService.list(projectId).catch(() => []),
           storeProfileConfigService.list(projectId).catch(() => []),
+          documentsConfigService.list(projectId).catch(() => []),
         ]);
       const activeKeys = new Set(
         rawConfig.modules
@@ -72,6 +74,9 @@ export function ModulesConfigurationPage() {
       );
       const hasActiveStoreProfileConfig = storeProfileConfigs.some((config) =>
         activeKeys.has(storeProfileConfigModuleKey(config.id)),
+      );
+      const hasActiveDocumentsConfig = documentsConfigs.some((config) =>
+        activeKeys.has(documentsConfigModuleKey(config.id)),
       );
       const hasLiveFormBuilderModule = rawConfig.modules.some(
         (module) => module.isActive && module.key.startsWith("form_builder_"),
@@ -89,6 +94,9 @@ export function ModulesConfigurationPage() {
           }
           if (module.definition.id === "store-profile") {
             return { ...module, enabled: hasActiveStoreProfileConfig };
+          }
+          if (module.definition.id === "profile-documents") {
+            return { ...module, enabled: hasActiveDocumentsConfig };
           }
           if (module.definition.id === "form-builder") {
             return { ...module, enabled: hasLiveFormBuilderModule };
@@ -132,13 +140,15 @@ export function ModulesConfigurationPage() {
       return;
     }
 
-    if (moduleId === "store-profile") {
+    if (moduleId === "store-profile" || moduleId === "profile-documents") {
       // Like Sales/Stock/TvA, the real switch is per configuration — the AC ties
       // the toggle to a designation, which is per-config by definition.
       setToast({
         type: "success",
         message:
-          "Enable or disable individual Store Profile configurations from Store Profile.",
+          moduleId === "profile-documents"
+            ? "Enable or disable individual Documents configurations from Documents."
+            : "Enable or disable individual Store Profile configurations from Store Profile.",
       });
       return;
     }
