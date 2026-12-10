@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { GripVertical, Search, X } from "lucide-react";
 import type { ReportFieldMetadata } from "@/lib/api/report-config-service";
+import { groupFieldsByPage, isRawVisitField } from "@/lib/reports/field-page-groups";
 import type {
   ReportReferenceDisplayConfig,
   ReportValueFormatterConfig,
@@ -113,7 +114,9 @@ export function FieldPickerPanel({
       ...f,
       sourceKey: secondarySourceKey || "",
     })).filter((field) => !isTechnicalColumnField(field));
-    return [...primary, ...secondary];
+    return [...primary, ...secondary].filter(
+      (field) => !isRawVisitField(field.fieldKey, field.sourceKey),
+    );
   }, [availableFields, sourceKey, secondaryFields, secondarySourceKey]);
 
   // Filter by search
@@ -123,9 +126,23 @@ export function FieldPickerPanel({
     return allAvailable.filter(
       (f) =>
         f.displayName.toLowerCase().includes(term) ||
-        f.fieldKey.toLowerCase().includes(term),
+        f.fieldKey.toLowerCase().includes(term) ||
+        !!f.pageName?.toLowerCase().includes(term),
     );
   }, [allAvailable, search]);
+
+  const availableGroups = useMemo(() => groupFieldsByPage(filteredAvailable), [filteredAvailable]);
+
+  // Page a selected column comes from, shown instead of the source when known.
+  const pageNameByField = useMemo(
+    () =>
+      new Map(
+        allAvailable
+          .filter((field) => field.pageName)
+          .map((field) => [`${field.sourceKey}-${field.fieldKey}`, field.pageName as string]),
+      ),
+    [allAvailable],
+  );
 
   // Check if a field is selected
   const isSelected = useCallback(
@@ -365,22 +382,31 @@ export function FieldPickerPanel({
           {filteredAvailable.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-4">No fields found</p>
           ) : (
-            filteredAvailable.map((field) => (
-              <label
-                key={`${field.sourceKey}-${field.fieldKey}`}
-                className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={isSelected(field.fieldKey, field.sourceKey)}
-                  onChange={() => toggleField(field)}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span className="text-sm text-gray-700 flex-1 truncate">
-                  {field.displayName}
-                </span>
-                <FieldTypeBadge type={field.fieldType} />
-              </label>
+            availableGroups.map((group) => (
+              <div key={group.name ?? "all"} className={group.name ? "mb-2" : undefined}>
+                {group.name && (
+                  <h5 className="sticky top-0 z-10 bg-white px-2 pt-2 pb-1 text-xs font-semibold text-gray-500">
+                    {group.name}
+                  </h5>
+                )}
+                {group.fields.map((field) => (
+                  <label
+                    key={`${field.sourceKey}-${field.fieldKey}`}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected(field.fieldKey, field.sourceKey)}
+                      onChange={() => toggleField(field)}
+                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm text-gray-700 flex-1 truncate">
+                      {field.displayName}
+                    </span>
+                    <FieldTypeBadge type={field.fieldType} />
+                  </label>
+                ))}
+              </div>
             ))
           )}
         </div>
@@ -453,7 +479,9 @@ export function FieldPickerPanel({
                       {field.headerName}
                     </span>
                   )}
-                  <span className="text-xs text-gray-400">{field.sourceKey}</span>
+                  <span className="text-xs text-gray-400">
+                    {pageNameByField.get(`${field.sourceKey}-${field.fieldKey}`) ?? field.sourceKey}
+                  </span>
                   <button
                     type="button"
                     onClick={() => removeField(index)}

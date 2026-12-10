@@ -29,6 +29,10 @@ export interface ReportFieldMetadata {
   refForeignField?: string;
   refDisplayFields?: string[];
   storagePath?: string;
+  /** Visit page (landing page or journey tab) the field is on; the picker groups by it. */
+  pageName?: string;
+  /** Order of that page in the visit. */
+  pageOrder?: number;
   formatter?: ReportValueFormatterConfig;
 }
 
