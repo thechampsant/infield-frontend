@@ -24,6 +24,7 @@ import type { ProjectModuleState } from "@/lib/api/feature-config-service";
 const ICONS: Record<string, LucideIcon> = {
   helpdesk: Headset,
   "store-profile": Store,
+  "profile-documents": FolderOpen,
   attendance: Clock,
   "mood-checker": Smile,
   leave: CalendarDays,
