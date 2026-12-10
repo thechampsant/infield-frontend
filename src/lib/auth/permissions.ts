@@ -125,6 +125,14 @@ export function canManageModules(user: BackendUser | null | undefined): boolean 
 }
 
 /**
+ * Can create, edit, or delete report configurations in Report Builder.
+ * Non-admin users with fallback ["reports"] access are view-only.
+ */
+export function canManageReports(user: BackendUser | null | undefined): boolean {
+  return hasAdminAccess(user, "reports") && hasPermission(user, MODULE_CONFIG_UPDATE);
+}
+
+/**
  * "Back to Projects" is only for admins who have an account/project list.
  * Project-scoped users (project admin, managers, report-only) stay in the project shell.
  */
