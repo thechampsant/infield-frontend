@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
@@ -37,6 +37,9 @@ import { SectionFilters } from "./section-filters";
 import { SectionOutputSettings } from "./section-output-settings";
 import { SectionPlaceholder } from "./section-placeholder";
 import { BottomActionBar, type AutoSaveStatus } from "./bottom-action-bar";
+import type { LinkCheckState } from "./link-check-note";
+import { LivePreviewPanel, formatPreviewCell, type LivePreviewState } from "./live-preview-panel";
+import { draftPreviewConfig, linkToCheck, previewSignature } from "@/lib/reports/draft-preview";
 import type { SelectedField } from "./field-picker-panel";
 
 // ─── Props ──────────────────────────────────────────────────────────────────
@@ -124,7 +127,6 @@ export function ReportBuilderPage({
   const [formConfigId, setFormConfigId] = useState("");
   const [formOptions, setFormOptions] = useState<ReportFormBuilderForm[]>([]);
   const [formsLoading, setFormsLoading] = useState(false);
-  const [status, setStatus] = useState<"draft" | "published">("draft");
 
   // Fields fetched from API
   const [primaryFields, setPrimaryFields] = useState<ReportFieldMetadata[]>([]);
@@ -140,6 +142,10 @@ export function ReportBuilderPage({
     data: Record<string, unknown>[];
   } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [linkCheck, setLinkCheck] = useState<LinkCheckState>({ status: "idle" });
+  const [livePreview, setLivePreview] = useState<LivePreviewState>({ status: "idle" });
+  const [previewRefreshTick, setPreviewRefreshTick] = useState(0);
+  const livePreviewRun = useRef(0);
 
   // ─── Load initial data ────────────────────────────────────────────────────
   useEffect(() => {
@@ -314,7 +320,6 @@ export function ReportBuilderPage({
     );
     setDateFilter(config.dateFilter || {});
     setFormConfigId(config.sourceFilter?.formConfigId || "");
-    setStatus(config.status === "published" ? "published" : "draft");
 
     setAutoSaveStatus("saved");
   }, []);
@@ -541,22 +546,11 @@ export function ReportBuilderPage({
     setIsPreviewing(true);
     setErrors({});
     try {
-      let activeReportId = reportId;
-
-      // Preview reads the saved config, so persist the columns currently on screen first.
-      if (!activeReportId) {
-        const payload = buildPayload("draft");
-        const saved = await reportConfigService.createConfig(payload);
-        activeReportId = saved._id;
-      } else {
-        await reportConfigService.updateConfig(activeReportId, buildPayload(status));
-        setAutoSaveStatus("saved");
-      }
-
-      if (!activeReportId) return;
-
-      const result = await reportConfigService.previewReport({
-        reportId: activeReportId,
+      // Previews the report as it is on screen; nothing is saved.
+      const payload = buildPayload("draft");
+      const result = await reportConfigService.previewDraft({
+        projectId: payload.projectId,
+        config: draftPreviewConfig(payload) as never,
       });
 
       setPreviewData({
@@ -571,7 +565,77 @@ export function ReportBuilderPage({
     } finally {
       setIsPreviewing(false);
     }
-  }, [selectedColumns, reportId, buildPayload, status]);
+  }, [selectedColumns, buildPayload]);
+
+  // ─── Link check: do the two sources link on the chosen fields? ───────────
+  const linkInput = secondaryEnabled
+    ? linkToCheck({
+        primarySourceKey,
+        secondarySourceKey,
+        joinType: joinConfig?.joinType || "left",
+        primaryKeyField: joinConfig?.primaryKeyField || "",
+        secondaryKeyField: joinConfig?.secondaryKeyField || "",
+      })
+    : null;
+  const linkKey = linkInput ? JSON.stringify(linkInput) : "";
+
+  useEffect(() => {
+    if (!projectId || !linkKey) {
+      setLinkCheck({ status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    setLinkCheck({ status: "checking" });
+    const timer = setTimeout(async () => {
+      try {
+        const result = await reportConfigService.checkLink({ projectId, ...JSON.parse(linkKey) });
+        if (!cancelled) setLinkCheck({ status: "done", result });
+      } catch (err) {
+        if (!cancelled) setLinkCheck({ status: "error", message: err instanceof Error ? err.message : "Unknown error" });
+      }
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [projectId, linkKey]);
+
+  // ─── Live preview: re-run a moment after the report changes ──────────────
+  const draftPayload = buildPayload("draft");
+  const draftKey = previewSignature(draftPayload);
+  const canPreview = Boolean(projectId && primarySourceKey && selectedColumns.length > 0);
+
+  useEffect(() => {
+    if (!canPreview || !projectId) {
+      setLivePreview({ status: "idle" });
+      return;
+    }
+    const run = ++livePreviewRun.current;
+    const timer = setTimeout(async () => {
+      setLivePreview((current) => ({
+        status: "loading",
+        previous: current.status === "done" ? current.result : current.status !== "idle" ? current.previous : undefined,
+      }));
+      try {
+        const result = await reportConfigService.previewDraft({
+          projectId,
+          config: draftPreviewConfig(buildPayload("draft")) as never,
+        });
+        if (run === livePreviewRun.current) setLivePreview({ status: "done", result });
+      } catch (err) {
+        if (run !== livePreviewRun.current) return;
+        setLivePreview((current) => ({
+          status: "error",
+          message: err instanceof Error ? err.message : "Unknown error",
+          previous: current.status === "loading" ? current.previous : undefined,
+        }));
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+    // buildPayload is read when the timer fires; draftKey says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, canPreview, draftKey, previewRefreshTick]);
+
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
@@ -697,6 +761,7 @@ export function ReportBuilderPage({
             selectedFormConfigId={formConfigId}
             onFormChange={handleFormChange}
             errors={errors}
+            linkCheck={linkCheck}
           />
         </SectionCard>
 
@@ -712,6 +777,13 @@ export function ReportBuilderPage({
             errors={errors}
           />
         </SectionCard>
+
+        {/* Live preview of the report as it stands */}
+        <LivePreviewPanel
+          state={livePreview}
+          hasColumns={selectedColumns.length > 0}
+          onRefresh={() => setPreviewRefreshTick((tick) => tick + 1)}
+        />
 
         {/* Section 3b: Calculated Fields */}
         <SectionCard number={3} title="Calculated Fields" subtitle="Add derived fields using formulas">
@@ -823,20 +895,7 @@ export function ReportBuilderPage({
                       {previewData.data.map((row, i) => (
                         <tr key={i} className="hover:bg-[#f7fafd]">
                           {previewData.columns.map((col) => {
-                            const val = row[col.key];
-                            let display: string;
-                            if (val === null || val === undefined || val === '') {
-                              display = '-';
-                            } else if (typeof val === 'object' && val !== null) {
-                              const obj = val as Record<string, unknown>;
-                              if (typeof obj.full_iso === 'string') display = obj.full_iso.split('T')[0];
-                              else if (typeof obj.datejs === 'string') display = obj.datejs.split('T')[0];
-                              else display = JSON.stringify(val).slice(0, 50);
-                            } else if (typeof val === 'number' && col.type === 'NUM') {
-                              display = (Math.round(val * 100) / 100).toString();
-                            } else {
-                              display = String(val);
-                            }
+                            const display = formatPreviewCell(row[col.key], col.type);
                             return (
                               <td key={col.key} className="max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[#3a5272]">
                                 {display || '-'}
