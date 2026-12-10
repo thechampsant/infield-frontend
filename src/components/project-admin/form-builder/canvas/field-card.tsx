@@ -3,6 +3,7 @@
 import { Copy, Trash2 } from "lucide-react";
 import type { FormField } from "@/lib/form-builder/types";
 import { getComponentDefinition } from "@/lib/form-builder/constants";
+import { DragHandle } from "./drag-handle";
 
 // ─── Color mapping for type badges ────────────────────────────────────────
 
@@ -173,10 +174,11 @@ export function FieldCard({
         gap: 6,
         padding: "12px 16px",
         borderRadius: 10,
-        border: isSelected
-          ? "2px solid #22c55e"
-          : "1px solid #e2e8f0",
-        borderLeft: isSelected ? "4px solid #22c55e" : undefined,
+        // Per-side borders only — mixing `border` with `borderLeft` makes React warn on rerender
+        borderTop: isSelected ? "2px solid #22c55e" : "1px solid #e2e8f0",
+        borderRight: isSelected ? "2px solid #22c55e" : "1px solid #e2e8f0",
+        borderBottom: isSelected ? "2px solid #22c55e" : "1px solid #e2e8f0",
+        borderLeft: isSelected ? "4px solid #22c55e" : "1px solid #e2e8f0",
         background: isSelected ? "#f0fdf4" : "#ffffff",
         cursor: "pointer",
         transition: "border-color .15s, background .15s, box-shadow .15s",
@@ -269,6 +271,8 @@ export function FieldCard({
           paddingRight: 56, // reserve space for action buttons
         }}
       >
+        <DragHandle fieldId={field.id} label={field.label || "Untitled Field"} />
+
         {/* Question number badge */}
         <span
           style={{
@@ -356,6 +360,10 @@ export function FieldCard({
         </div>
       )}
 
+      {field.type === "divider" && <hr style={{ border: 0, borderTop: "1px solid #94a3b8", marginTop: 10 }} />}
+      {field.type === "info-label" && <p style={{ whiteSpace: "pre-wrap" }}>{field.content}</p>}
+      {field.type === "toggle" && <p>{field.toggleOnLabel} / {field.toggleOffLabel}</p>}
+      {field.type === "calculation" && <p>{field.formula}</p>}
       {/* Mock input preview */}
       {mockPlaceholder && (
         <div

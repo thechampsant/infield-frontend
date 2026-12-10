@@ -21,3 +21,5 @@ export function avatarColor(name: string): string {
   }
   return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
+
+

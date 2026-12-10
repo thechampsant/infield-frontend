@@ -110,7 +110,8 @@ function WorkspaceContent({ configId }: { configId: string }) {
             width: 260,
             flexShrink: 0,
             borderRight: "1px solid #e2e8f0",
-            overflowY: "auto",
+            /* Palette scrolls its own list so the search header stays pinned */
+            overflow: "hidden",
             background: "#ffffff",
           }}
           data-slot="component-palette"
@@ -165,19 +166,8 @@ interface FormBuilderWorkspaceProps {
 export function FormBuilderWorkspace({ configId }: FormBuilderWorkspaceProps) {
   return (
     <FormBuilderProvider>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          height: "100vh",
-          minHeight: 0,
-          /* Break out of pa-content-wrap max-width and pa-stage padding */
-          width: "calc(100% + 64px)",
-          maxWidth: "none",
-          margin: "-32px",
-          position: "relative",
-        }}
-      >
+      {/* Shell CSS (.pa-form-builder-embed) removes stage padding + content max-width */}
+      <div className="pa-form-builder-embed" style={{ position: "relative" }}>
         <WorkspaceContent configId={configId} />
       </div>
     </FormBuilderProvider>

@@ -154,8 +154,10 @@ export function ComponentPalette({ onComponentClick }: ComponentPaletteProps) {
       <div
         style={{
           flex: 1,
+          minHeight: 0,
           overflowY: "auto",
-          padding: "0 16px 16px",
+          overflowX: "hidden",
+          padding: "0 12px 16px",
         }}
       >
         {hasResults ? (

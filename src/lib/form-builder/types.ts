@@ -98,6 +98,9 @@ export type OptionsSourceType = "manual" | "excel" | "from-master" | "from-mappi
 export interface DataSourceConfig {
   source: "product-master" | "store-master" | "custom";
   customName: string;
+  mode?: "hierarchy" | "table" | "linked";
+  headers?: string[];
+  rows?: string[][];
   chainLevels: string[]; // For dependent dropdown
   filterColumns: string[]; // For list view
   readOnlyColumns: string[]; // For list view
@@ -120,6 +123,10 @@ export interface TypeSpecificConfig {
   minValue?: number;
   maxValue?: number;
   decimals?: number;
+  allowDecimals?: boolean;
+  accuracyMeters?: number;
+  countryCode?: string;
+  barcodeMaster?: string;
   isMobileNumber?: boolean;
 
   // Signature
@@ -191,11 +198,14 @@ export interface FormField {
   required: "no" | "always" | "conditional";
   requiredRules: ConditionRule[];
   typeConfig: TypeSpecificConfig;
+  nativeConfig?: Record<string, unknown>;
 
   // Options (for dropdown, multi-select, radio, checkbox)
   optionsSource: OptionsSourceType | null;
   manualOptions: string[];
   excelOptionsCount: number;
+  excelOptions?: string[];
+  displayColumns?: string[];
   masterEntity: string;
   masterField: string;
   mappingParentField: string;
@@ -208,6 +218,7 @@ export interface FormField {
   formulaResultFormat: "number" | "currency" | "percentage";
 
   // Layout-specific
+  content?: string;
   sectionLabel: string; // Section Group header
   addMoreLabel: string; // Add More button label
   addMoreMin: number;
@@ -267,6 +278,7 @@ export type FormBuilderAction =
   | { type: "ADD_API_FIELD"; field: FormField }
   | { type: "DELETE_FIELD"; fieldId: string }
   | { type: "DUPLICATE_FIELD"; fieldId: string }
+  /** toIndex = drop slot in the target list as rendered, moved field included (0 = top) */
   | { type: "MOVE_FIELD"; fieldId: string; toIndex: number; toParentId: string | null }
   | { type: "UPDATE_FIELD"; fieldId: string; changes: Partial<FormField> }
   | { type: "SELECT_FIELD"; fieldId: string | null }

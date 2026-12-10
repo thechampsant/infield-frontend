@@ -35,11 +35,11 @@ export function PaletteGroup({
         {label}
       </div>
 
-      {/* 2-column tile grid */}
+      {/* 2-column tile grid — minmax(0,1fr) so long labels can't force overflow */}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
           gap: 6,
         }}
       >
