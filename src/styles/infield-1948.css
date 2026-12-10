@@ -493,7 +493,15 @@
 /* ------------------------------------------------------------
    SIGN-OUT CONFIRMATION MODAL
    ------------------------------------------------------------ */
-.if2-app .so-modal-overlay {
+.signout-layer.if2-app { display: contents; }
+.signout-layer.if2-app::before { content: none; }
+.if2-app dialog.so-modal-overlay {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -506,6 +514,8 @@
   animation: so-overlay-in .2s ease;
   font-family: var(--font-sora), "Sora", system-ui, sans-serif;
 }
+.if2-app dialog.so-modal-overlay:not([open]) { display: none; }
+.if2-app dialog.so-modal-overlay::backdrop { background: transparent; }
 @keyframes so-overlay-in { from { opacity: 0; } to { opacity: 1; } }
 
 .if2-app .so-modal-card {

@@ -1,8 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { MasterShell } from "@/components/shell/master-shell";
-import { ProtectedRoute } from "@/components/auth/protected-route";
+import { ProtectedShell } from "@/components/shell/protected-shell";
 import { superAdminNav } from "@/lib/nav/nav";
 import { useAuth } from "@/lib/auth/auth-context";
 
@@ -11,16 +10,10 @@ export default function SuperAdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const { user, logout } = useAuth();
-
-  async function handleLogout() {
-    await logout();
-    router.replace("/login");
-  }
+  const { user } = useAuth();
 
   return (
-    <ProtectedRoute>
+    <ProtectedShell>
       <MasterShell
         sections={superAdminNav}
         homeHref="/super-admin/accounts"
@@ -29,10 +22,9 @@ export default function SuperAdminLayout({
           name: user?.email?.split("@")[0] || "Super Admin",
           role: "V5 Global · Admin",
         }}
-        onLogout={handleLogout}
       >
         {children}
       </MasterShell>
-    </ProtectedRoute>
+    </ProtectedShell>
   );
 }

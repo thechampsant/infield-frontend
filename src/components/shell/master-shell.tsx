@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useRequestSignOut } from "@/components/shell/protected-shell";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -77,7 +78,6 @@ export function MasterShell({
   sections,
   user,
   brandTag = "V5 Global · Admin",
-  onLogout,
   children,
   notificationCount = 0,
   clientBrand = null,
@@ -88,7 +88,6 @@ export function MasterShell({
   sections: NavSection[];
   user?: ShellUser;
   brandTag?: string;
-  onLogout?: () => void;
   children: ReactNode;
   notificationCount?: number;
   clientBrand?: ClientBrandDisplay | null;
@@ -99,8 +98,7 @@ export function MasterShell({
   const pathname = usePathname() ?? "/";
   const [collapsed, setCollapsed] = useState(false);
   const [override, setOverride] = useState<Breadcrumb[] | null>(null);
-  const [signOutOpen, setSignOutOpen] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
+  const requestSignOut = useRequestSignOut();
   const [profileOpen, setProfileOpen] = useState(false);
   const [profile, setProfile] = useState<ProfileData | null>(null);
 
@@ -124,16 +122,6 @@ export function MasterShell({
       (pathname === profileHref || pathname.startsWith(`${profileHref}/`)),
   );
 
-  // Esc closes the sign-out modal.
-  useEffect(() => {
-    if (!signOutOpen) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setSignOutOpen(false);
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [signOutOpen]);
-
   useEffect(() => {
     let active = true;
     authService
@@ -150,16 +138,6 @@ export function MasterShell({
       active = false;
     };
   }, []);
-
-  function confirmSignOut() {
-    setSignOutOpen(false);
-    setSignedOut(true);
-    // Show the signed-out screen briefly, then hand off to the layout's
-    // logout handler (which clears the session and redirects to /login).
-    window.setTimeout(() => {
-      onLogout?.();
-    }, 3500);
-  }
 
   return (
     <BreadcrumbContext.Provider value={setOverride}>
@@ -222,7 +200,7 @@ export function MasterShell({
               <button
                 type="button"
                 className="signout-btn"
-                onClick={() => setSignOutOpen(true)}
+                onClick={requestSignOut}
               >
                 <LogOut />
                 <span className="nav-text">Sign Out</span>
@@ -313,52 +291,6 @@ export function MasterShell({
             {children}
           </div>
         </div>
-
-        {/* Sign-out confirmation modal */}
-        {signOutOpen && (
-          <div
-            className="so-modal-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="signoutTitle"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setSignOutOpen(false);
-            }}
-          >
-            <div className="so-modal-card">
-              <div className="so-modal-icon-row">
-                <div className="so-modal-icon-circle">
-                  <LogOut />
-                </div>
-              </div>
-              <div className="so-modal-body">
-                <div className="so-modal-title" id="signoutTitle">
-                  Sign Out?
-                </div>
-                <div className="so-modal-desc">
-                  Are you sure you want to log out? You&apos;ll need to sign in
-                  again to access your account and any unsynced data may be lost.
-                </div>
-              </div>
-              <div className="so-modal-actions">
-                <button
-                  type="button"
-                  className="so-btn so-btn-cancel"
-                  onClick={() => setSignOutOpen(false)}
-                >
-                  No, Stay Logged In
-                </button>
-                <button
-                  type="button"
-                  className="so-btn so-btn-logout"
-                  onClick={confirmSignOut}
-                >
-                  Yes, Sign Out
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {profileOpen && (
           <div
@@ -456,7 +388,7 @@ export function MasterShell({
                   className="pf-signout"
                   onClick={() => {
                     setProfileOpen(false);
-                    setSignOutOpen(true);
+                    requestSignOut();
                   }}
                 >
                   <LogOut />
@@ -464,17 +396,6 @@ export function MasterShell({
                 </button>
               </div>
             </aside>
-          </div>
-        )}
-
-        {/* Signed-out full-screen confirmation */}
-        {signedOut && (
-          <div className="logged-out-screen visible" aria-live="polite">
-            <div className="lo-check-circle">
-              <Check />
-            </div>
-            <div className="lo-title">Signed Out</div>
-            <div className="lo-sub">You&apos;ve been logged out successfully</div>
           </div>
         )}
       </div>
