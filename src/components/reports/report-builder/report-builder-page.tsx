@@ -40,6 +40,10 @@ import type { Designation } from "@/lib/api";
 const FORM_BUILDER_SOURCE_KEY = "FORM_BUILDER";
 const UUID_KEY_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const USER_MASTER_FILTER_FIELD_ALIASES: Record<string, string> = {
+  "userMaster.employeeId": "employeeId",
+  "userMaster.email": "email",
+};
 
 /** Form-specific keys: `udf.<key>` answers or raw root-level answer UUIDs. */
 function isFormAnswerKey(fieldKey: string): boolean {
@@ -652,7 +656,16 @@ export function ReportBuilderPage({
         formatter: col.formatter,
       })),
       calculatedFields: calculatedFieldsEnabled ? calculatedFields : [],
-      filters,
+      filters: filters.map((filter) => {
+        const sourceField = USER_MASTER_FILTER_FIELD_ALIASES[filter.fieldKey];
+        if (!sourceField || filter.sourceKey !== primarySourceKey) return filter;
+        return {
+          ...filter,
+          fieldKey: primarySourceKey === "USER_MASTER"
+            ? sourceField
+            : `_reportUser.${sourceField}`,
+        };
+      }),
       outputSettings,
       dateFilter: dateFilter.fieldKey ? dateFilter : null,
       dynamicUdf,
@@ -944,6 +957,7 @@ export function ReportBuilderPage({
             primarySourceKey={primarySourceKey}
               secondaryFields={visibleSecondaryFields}
             secondarySourceKey={secondarySourceKey}
+            calculatedFields={calculatedFieldsEnabled ? calculatedFields : []}
             selectedColumns={selectedColumns}
             onSelectionChange={setSelectedColumns}
             errors={errors}
@@ -953,7 +967,13 @@ export function ReportBuilderPage({
             <SectionCalculatedFields
               enabled={calculatedFieldsEnabled}
               calculatedFields={calculatedFields}
-              onToggle={setCalculatedFieldsEnabled}
+              onToggle={(enabled) => {
+                setCalculatedFieldsEnabled(enabled);
+                if (!enabled) {
+                  const fieldNames = new Set(calculatedFields.map((field) => field.fieldName));
+                  setSelectedColumns((current) => current.filter((column) => !fieldNames.has(column.fieldKey)));
+                }
+              }}
               onFieldsChange={setCalculatedFields}
               availableFieldKeys={[
                 ...visiblePrimaryFields.map((f) => ({

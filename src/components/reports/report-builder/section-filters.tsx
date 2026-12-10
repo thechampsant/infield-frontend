@@ -67,17 +67,34 @@ export function SectionFilters({
   const selectedAsFields: SelectedField[] = useMemo(
     () =>
       selectedFilters.map((f) => {
+        const filterLeafKey = f.fieldKey.split(".").at(-1) || f.fieldKey;
+        const sourceFields = f.sourceKey === primarySourceKey
+          ? primaryFields
+          : f.sourceKey === secondarySourceKey
+            ? secondaryFields
+            : [...primaryFields, ...secondaryFields];
+        const resolvedField = sourceFields.find((field) => field.fieldKey === f.fieldKey) ||
+          sourceFields.find((field) => field.fieldKey.endsWith(`.${filterLeafKey}`));
+        const resolvedFieldKey = resolvedField?.fieldKey || f.fieldKey;
         const label =
-          displayNameByKey.get(`${f.sourceKey}:${f.fieldKey}`) || f.fieldKey;
+          displayNameByKey.get(`${f.sourceKey}:${f.fieldKey}`) ||
+          resolvedField?.displayName || f.fieldKey;
         return {
-        fieldKey: f.fieldKey,
+        fieldKey: resolvedFieldKey,
         sourceKey: f.sourceKey,
           headerName: label,
         fieldType: f.fieldType,
           displayName: label,
         };
       }),
-    [selectedFilters, displayNameByKey],
+    [
+      selectedFilters,
+      displayNameByKey,
+      primaryFields,
+      primarySourceKey,
+      secondaryFields,
+      secondarySourceKey,
+    ],
   );
 
   const handleSelectionChange = useCallback(
