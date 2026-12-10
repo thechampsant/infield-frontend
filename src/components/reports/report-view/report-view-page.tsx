@@ -16,7 +16,6 @@ import {
 import { useProjectContext } from "@/lib/project-admin/project-context";
 import type {
   ReportConfigDocument,
-  ReportCalculatedField,
   ReportFilter,
   ReportSelectedColumn,
 } from "@/lib/api/report-config-service";
@@ -147,18 +146,18 @@ export function ReportViewPage({
         ));
 
         // Build full column list: selected source columns + calculated fields
-        const calcColumns = (cfg.calculatedFields || []).map((cf: ReportCalculatedField) => ({
-          fieldKey: cf.fieldName,
-          sourceKey: 'calculated',
-          headerName: cf.fieldName,
-          order: (cfg.selectedColumns?.length || 0) + cf.order,
-          fieldType:
-            cf.dataType === 'number' ? 'NUM'
-            : cf.dataType === 'date' ? 'DATE'
-            : cf.dataType === 'boolean' ? 'BOOL'
-            : 'TXT',
+        const selectedCalculatedColumns = (cfg.selectedColumns || []).filter((column) =>
+          (cfg.calculatedFields || []).some((field) => field.fieldName === column.fieldKey),
+        );
+        const calcColumns = selectedCalculatedColumns.map((selected) => ({
+          ...selected,
+          order: selected.order,
         }));
-        setColumns([...(cfg.selectedColumns || []), ...calcColumns]);
+        const selectedCalcNames = new Set(selectedCalculatedColumns.map((column) => column.fieldKey));
+        setColumns([
+          ...(cfg.selectedColumns || []).filter((column) => !selectedCalcNames.has(column.fieldKey)),
+          ...calcColumns,
+        ]);
       } catch (err) {
         if (!mounted) return;
         setError(err instanceof Error ? err.message : "Failed to load report");
@@ -225,21 +224,39 @@ export function ReportViewPage({
         setLoadError(null);
         setData(result.data || []);
         if (result.columns?.length) {
+          const calculatedNames = new Set((config.calculatedFields || []).map((field) => field.fieldName));
+          const selectedCalculatedColumns = (config.selectedColumns || []).filter((column) =>
+            calculatedNames.has(column.fieldKey),
+          );
+          const seenColumnKeys = new Set<string>();
           setColumns(
-            result.columns.map((c, i) => {
-              const matched = (config.selectedColumns || []).find(
-                (sc) => sc.headerName === c.key,
-              );
-              return {
-                fieldKey: matched?.fieldKey || `col-${i}`,
-                sourceKey:
-                  matched?.sourceKey || config.primarySource?.sourceKey || "",
-                headerName: c.key,
-                order: matched?.order ?? i,
-                fieldType: c.type as ReportSelectedColumn["fieldType"],
-                formatter: matched?.formatter,
-              };
-            }),
+            result.columns
+              .filter((column) =>
+                !calculatedNames.has(column.key) ||
+                selectedCalculatedColumns.some((selected) =>
+                  selected.fieldKey === column.key && selected.headerName === column.key,
+                ),
+              )
+              .filter((column) => {
+                if (seenColumnKeys.has(column.key)) return false;
+                seenColumnKeys.add(column.key);
+                return true;
+              })
+              .map((c, i) => {
+                const matched = (config.selectedColumns || []).find(
+                  (sc) => sc.headerName === c.key,
+                );
+                return {
+                  fieldKey: matched?.fieldKey || `col-${i}`,
+                  sourceKey:
+                    matched?.sourceKey || config.primarySource?.sourceKey || "",
+                  headerName: c.key,
+                  order: matched?.order ?? i,
+                  fieldType: c.type as ReportSelectedColumn["fieldType"],
+                  formatter: matched?.formatter,
+                };
+              })
+              .sort((a, b) => a.order - b.order),
           );
         }
         const meta = "meta" in result ? result.meta : undefined;

@@ -68,6 +68,15 @@ describe("resolveReportFilterLabel", () => {
     expect(resolveReportFilterLabel({ fieldKey: "function" }, renamed)).toBe("Channel");
   });
 
+  it("resolves joined user filters back to their selected column label", () => {
+    expect(
+      resolveReportFilterLabel(
+        { fieldKey: "_reportUser.email" },
+        [column("userMaster.email", "Email ID")],
+      ),
+    ).toBe("Email ID");
+  });
+
   it("trims the header and falls back to the field key", () => {
     expect(resolveReportFilterLabel({ fieldKey: "manager.l1.employeeId" }, columns)).toBe(
       "Manager E code",

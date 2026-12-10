@@ -29,9 +29,13 @@ export function resolveReportFilterLabel(
   filter: Pick<ReportFilter, "fieldKey">,
   selectedColumns: ReportSelectedColumn[] = [],
 ): string {
-  for (const prefix of COLUMN_KEY_PREFIXES) {
+  const leaf = filter.fieldKey.split(".").at(-1) || filter.fieldKey;
+  const prefixes = filter.fieldKey.startsWith("_reportUser.")
+    ? [...COLUMN_KEY_PREFIXES, "userMaster."]
+    : COLUMN_KEY_PREFIXES;
+  for (const prefix of prefixes) {
     const column = (selectedColumns || []).find(
-      (col) => col.fieldKey === `${prefix}${filter.fieldKey}`,
+      (col) => col.fieldKey === `${prefix}${filter.fieldKey}` || col.fieldKey === `userMaster.${leaf}`,
     );
     const header = column?.headerName?.trim();
     if (header) return header;

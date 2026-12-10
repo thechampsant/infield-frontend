@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { GripVertical, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type {
   ReportFieldMetadata,
   ReportReferenceDisplayConfig,
@@ -74,6 +74,8 @@ interface FieldPickerPanelProps {
   secondaryFields?: ReportFieldMetadata[];
   /** Secondary source key label */
   secondarySourceKey?: string;
+  /** Extra fields appended to the primary source list (for example calculated fields). */
+  additionalFields?: ReportFieldMetadata[];
   /** Currently selected fields */
   selectedFields: SelectedField[];
   /** Called when selection changes */
@@ -95,6 +97,7 @@ export function FieldPickerPanel({
   sourceKey,
   secondaryFields = [],
   secondarySourceKey,
+  additionalFields = [],
   selectedFields,
   onSelectionChange,
   availableTitle = "Available Fields",
@@ -106,10 +109,11 @@ export function FieldPickerPanel({
   const [search, setSearch] = useState("");
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [expandedOptionsKey, setExpandedOptionsKey] = useState<string | null>(null);
+  const [reorderMode, setReorderMode] = useState(false);
 
   // Combine primary + secondary fields
   const allAvailable = useMemo(() => {
-    const primary = availableFields
+    const primary = [...availableFields, ...additionalFields]
       .filter((field) => !isTechnicalColumnField(field))
       .map((f) => ({ ...f, sourceKey }));
     const secondary = secondaryFields.map((f) => ({
@@ -117,7 +121,7 @@ export function FieldPickerPanel({
       sourceKey: secondarySourceKey || "",
     })).filter((field) => !isTechnicalColumnField(field));
     return [...primary, ...secondary];
-  }, [availableFields, sourceKey, secondaryFields, secondarySourceKey]);
+  }, [availableFields, additionalFields, sourceKey, secondaryFields, secondarySourceKey]);
 
   // Filter by search
   const filteredAvailable = useMemo(() => {
@@ -213,6 +217,13 @@ export function FieldPickerPanel({
   const clearAll = useCallback(() => {
     onSelectionChange([]);
   }, [onSelectionChange]);
+
+  const removeAll = useCallback(() => {
+    if (typeof window !== "undefined" && selectedFields.length > 0 && !window.confirm(`Remove all ${selectedTitle.toLowerCase()}?`)) {
+      return;
+    }
+    onSelectionChange([]);
+  }, [onSelectionChange, selectedFields.length, selectedTitle]);
 
   // Remove a single field
   const removeField = useCallback(
@@ -321,6 +332,17 @@ export function FieldPickerPanel({
     [dragIndex, selectedFields, onSelectionChange],
   );
 
+  const moveField = useCallback(
+    (index: number, offset: number) => {
+      const target = index + offset;
+      if (target < 0 || target >= selectedFields.length) return;
+      const next = [...selectedFields];
+      [next[index], next[target]] = [next[target], next[index]];
+      onSelectionChange(next);
+    },
+    [selectedFields, onSelectionChange],
+  );
+
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {/* Left Panel: Available Fields */}
@@ -424,13 +446,25 @@ export function FieldPickerPanel({
               )}
             </div>
             {selectedFields.length > 0 && (
-              <button
-                type="button"
-                onClick={clearAll}
-                className="text-xs font-semibold text-[#e8382d]/80 hover:text-[#e8382d]"
-              >
-                Remove all
-              </button>
+              <div className="flex items-center gap-3">
+                {selectedFields.length > 1 && showDragHandles && (
+                  <button
+                    type="button"
+                    aria-pressed={reorderMode}
+                    onClick={() => setReorderMode((active) => !active)}
+                    className="text-xs font-semibold text-[#1e5fa8] hover:text-[#174d88]"
+                  >
+                    {reorderMode ? "Done" : "Reorder"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={removeAll}
+                  className="text-xs font-semibold text-[#e8382d]/80 hover:text-[#e8382d]"
+                >
+                  Remove all
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -457,10 +491,10 @@ export function FieldPickerPanel({
                 <div className="flex items-center gap-2">
                   {showDragHandles && (
                     <span
-                      draggable
+                      draggable={reorderMode}
                       onDragStart={() => handleDragStart(index)}
-                        className="inline-flex cursor-grab text-[#94a8c0] hover:text-[#3a5272]"
-                        title="Drag to reorder"
+                      className={`inline-flex text-[#94a8c0] ${reorderMode ? "cursor-grab hover:text-[#3a5272]" : "opacity-50"}`}
+                      title={reorderMode ? "Drag to reorder" : "Select Reorder to enable dragging"}
                     >
                         <GripVertical className="h-3.5 w-3.5" />
                       </span>
@@ -515,6 +549,24 @@ export function FieldPickerPanel({
                       <FieldTypeBadge type={field.fieldType} />
                     )}
 
+                  {reorderMode && (
+                    <span className="flex flex-col">
+                      <button
+                        type="button"
+                        aria-label={`Move ${field.headerName} up`}
+                        disabled={index === 0}
+                        onClick={() => moveField(index, -1)}
+                        className="rounded p-0.5 text-[#3a5272] hover:bg-[#eef5ff] disabled:opacity-30"
+                      ><ArrowUp className="h-3 w-3" /></button>
+                      <button
+                        type="button"
+                        aria-label={`Move ${field.headerName} down`}
+                        disabled={index === selectedFields.length - 1}
+                        onClick={() => moveField(index, 1)}
+                        className="rounded p-0.5 text-[#3a5272] hover:bg-[#eef5ff] disabled:opacity-30"
+                      ><ArrowDown className="h-3 w-3" /></button>
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => removeField(index)}

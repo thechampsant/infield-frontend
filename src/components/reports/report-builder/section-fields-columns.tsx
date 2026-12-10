@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReportFieldMetadata } from "@/lib/api/report-config-service";
+import type { ReportCalculatedField, ReportFieldMetadata } from "@/lib/api/report-config-service";
 import {
   FieldPickerPanel,
   type SelectedField,
@@ -11,6 +11,7 @@ interface SectionFieldsColumnsProps {
   primarySourceKey: string;
   secondaryFields: ReportFieldMetadata[];
   secondarySourceKey: string;
+  calculatedFields: ReportCalculatedField[];
   selectedColumns: SelectedField[];
   onSelectionChange: (fields: SelectedField[]) => void;
   errors?: Record<string, string>;
@@ -21,6 +22,7 @@ export function SectionFieldsColumns({
   primarySourceKey,
   secondaryFields,
   secondarySourceKey,
+  calculatedFields,
   selectedColumns,
   onSelectionChange,
   errors = {},
@@ -32,6 +34,13 @@ export function SectionFieldsColumns({
         sourceKey={primarySourceKey}
         secondaryFields={secondaryFields}
         secondarySourceKey={secondarySourceKey}
+        additionalFields={calculatedFields.map((field): ReportFieldMetadata => ({
+          fieldKey: field.fieldName,
+          displayName: field.fieldName,
+          fieldType: field.dataType === "number" ? "NUM" : field.dataType === "date" ? "DATE" : field.dataType === "boolean" ? "BOOL" : "TXT",
+          source: "schema",
+          valueKind: "computed",
+        }))}
         selectedFields={selectedColumns}
         onSelectionChange={onSelectionChange}
         availableTitle="Available Fields"
