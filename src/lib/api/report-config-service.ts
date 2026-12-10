@@ -29,6 +29,10 @@ export interface ReportFieldMetadata {
   refForeignField?: string;
   refDisplayFields?: string[];
   storagePath?: string;
+  /** Visit page (landing page or journey tab) the field is on; the picker groups by it. */
+  pageName?: string;
+  /** Order of that page in the visit. */
+  pageOrder?: number;
   formatter?: ReportValueFormatterConfig;
 }
 
@@ -233,6 +237,35 @@ export interface EnqueueExportJobResponse {
   status: ReportExportJobStatus;
 }
 
+export interface DraftPreviewParams {
+  projectId: string;
+  config: Omit<CreateReportConfigInput, "projectId" | "status"> & { status?: string };
+  filters?: Record<string, unknown>;
+  fromDate?: string;
+  toDate?: string;
+}
+
+export interface DraftPreviewResponse extends ExecuteReportResponse {
+  /** Per column header, how many of the first `checked` rows have a value; null when counting ran out of time. */
+  fill: { checked: number; columns: Record<string, number> } | null;
+}
+
+export interface LinkCheckParams {
+  projectId: string;
+  primarySourceKey: string;
+  secondarySourceKey: string;
+  primaryKeyField: string;
+  secondaryKeyField: string;
+}
+
+export interface LinkCheckResult {
+  verdict: "ok" | "few" | "none" | "empty" | "slow";
+  sampled: number;
+  withValue: number;
+  matched: number;
+  indexed: boolean;
+}
+
 export interface PreviewReportParams {
   reportId: string;
   filters?: Record<string, unknown>;
@@ -365,6 +398,16 @@ export const reportConfigService = {
   },
 
   /** Preview a report (max 20 rows) */
+  /** Preview the report being built, without saving it. */
+  async previewDraft(params: DraftPreviewParams): Promise<DraftPreviewResponse> {
+    return apiClient.post<DraftPreviewResponse>(`${BASE}/engine/draft-preview`, params);
+  },
+
+  /** Check how many rows of one source find a match in another on the chosen fields. */
+  async checkLink(params: LinkCheckParams): Promise<LinkCheckResult> {
+    return apiClient.post<LinkCheckResult>(`${BASE}/engine/link-check`, params);
+  },
+
   async previewReport(params: PreviewReportParams): Promise<ExecuteReportResponse> {
     return apiClient.post<ExecuteReportResponse>(`${BASE}/engine/preview`, params);
   },

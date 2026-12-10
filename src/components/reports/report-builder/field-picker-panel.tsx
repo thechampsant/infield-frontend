@@ -2,8 +2,9 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
+import type { ReportFieldMetadata } from "@/lib/api/report-config-service";
+import { groupFieldsByPage, isRawVisitField } from "@/lib/reports/field-page-groups";
 import type {
-  ReportFieldMetadata,
   ReportReferenceDisplayConfig,
   ReportValueFormatterConfig,
 } from "@/lib/api/report-config-service";
@@ -120,8 +121,10 @@ export function FieldPickerPanel({
       ...f,
       sourceKey: secondarySourceKey || "",
     })).filter((field) => !isTechnicalColumnField(field));
-    return [...primary, ...secondary];
-  }, [availableFields, additionalFields, sourceKey, secondaryFields, secondarySourceKey]);
+    return [...primary, ...secondary].filter(
+      (field) => !isRawVisitField(field.fieldKey, field.sourceKey),
+    );
+  }, [availableFields,additionalFields, sourceKey, secondaryFields, secondarySourceKey]);
 
   // Filter by search
   const filteredAvailable = useMemo(() => {
@@ -130,9 +133,23 @@ export function FieldPickerPanel({
     return allAvailable.filter(
       (f) =>
         f.displayName.toLowerCase().includes(term) ||
-        f.fieldKey.toLowerCase().includes(term),
+        f.fieldKey.toLowerCase().includes(term) ||
+        !!f.pageName?.toLowerCase().includes(term),
     );
   }, [allAvailable, search]);
+
+  const availableGroups = useMemo(() => groupFieldsByPage(filteredAvailable), [filteredAvailable]);
+
+  // Page a selected column comes from, shown instead of the source when known.
+  const pageNameByField = useMemo(
+    () =>
+      new Map(
+        allAvailable
+          .filter((field) => field.pageName)
+          .map((field) => [`${field.sourceKey}-${field.fieldKey}`, field.pageName as string]),
+      ),
+    [allAvailable],
+  );
 
   // Check if a field is selected
   const isSelected = useCallback(
@@ -402,28 +419,32 @@ export function FieldPickerPanel({
               No fields found
             </div>
           ) : (
-            filteredAvailable.map((field) => {
-              const checked = isSelected(field.fieldKey, field.sourceKey);
-              return (
-              <label
-                key={`${field.sourceKey}-${field.fieldKey}`}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 transition ${
-                    checked ? "bg-[#f0f6ff]/70" : "hover:bg-[#f7fafd]"
-                  }`}
-              >
-                <input
-                  type="checkbox"
-                    checked={checked}
-                  onChange={() => toggleField(field)}
-                    className="h-4 w-4 rounded border-[#c8d8eb] text-[#1e5fa8] focus:ring-[#1e5fa8]"
-                />
-                  <span className="flex-1 truncate text-xs font-medium text-[#0c1929]">
-                  {field.displayName}
-                </span>
-                <FieldTypeBadge type={field.fieldType} />
-              </label>
-              );
-            })
+            availableGroups.map((group) => (
+              <div key={group.name ?? "all"} className={group.name ? "mb-2" : undefined}>
+                {group.name && (
+                  <h5 className="sticky top-0 z-10 bg-white px-2 pt-2 pb-1 text-xs font-semibold text-gray-500">
+                    {group.name}
+                  </h5>
+                )}
+                {group.fields.map((field) => (
+                  <label
+                    key={`${field.sourceKey}-${field.fieldKey}`}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected(field.fieldKey, field.sourceKey)}
+                      onChange={() => toggleField(field)}
+                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm text-gray-700 flex-1 truncate">
+                      {field.displayName}
+                    </span>
+                    <FieldTypeBadge type={field.fieldType} />
+                  </label>
+                ))}
+              </div>
+            ))
           )}
         </div>
         {maxItems && (
@@ -567,6 +588,9 @@ export function FieldPickerPanel({
                       ><ArrowDown className="h-3 w-3" /></button>
                     </span>
                   )}
+                  <span className="text-xs text-gray-400">
+                    {pageNameByField.get(`${field.sourceKey}-${field.fieldKey}`) ?? field.sourceKey}
+                  </span>
                   <button
                     type="button"
                     onClick={() => removeField(index)}
