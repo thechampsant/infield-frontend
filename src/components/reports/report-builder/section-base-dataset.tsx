@@ -10,6 +10,7 @@ import type {
   ReportDateFilterConfig,
   ReportFormBuilderForm,
 } from "@/lib/api/report-config-service";
+import { LinkCheckNote, type LinkCheckState } from "./link-check-note";
 
 const FORM_BUILDER_SOURCE_KEY = "FORM_BUILDER";
 
@@ -36,6 +37,8 @@ interface SectionBaseDatasetProps {
   selectedFormConfigId?: string;
   onFormChange?: (formConfigId: string) => void;
   errors?: Record<string, string>;
+  /** Whether the two sources link on the chosen fields. */
+  linkCheck?: LinkCheckState;
 }
 
 export function SectionBaseDataset({
@@ -61,6 +64,7 @@ export function SectionBaseDataset({
   selectedFormConfigId = "",
   onFormChange,
   errors = {},
+  linkCheck = { status: "idle" },
 }: SectionBaseDatasetProps) {
   const isFormBuilderSource = primarySourceKey === FORM_BUILDER_SOURCE_KEY;
   const secondaryOptions = dataSources.filter(
@@ -278,6 +282,7 @@ export function SectionBaseDataset({
           {errors.joinKey && (
             <p className="text-xs text-red-500">{errors.joinKey}</p>
           )}
+          <LinkCheckNote state={linkCheck} />
         </div>
       )}
 
