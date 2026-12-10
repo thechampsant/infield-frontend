@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type {
   ReportDataSource,
   ReportFieldMetadata,
@@ -11,6 +11,7 @@ import type {
   ReportFormBuilderForm,
 } from "@/lib/api/report-config-service";
 import { LinkCheckNote, type LinkCheckState } from "./link-check-note";
+import { builtInDetails, joinTypeNote, knownLinkLabel, linkFieldOptions, suggestLink } from "@/lib/reports/source-links";
 
 const FORM_BUILDER_SOURCE_KEY = "FORM_BUILDER";
 
@@ -95,17 +96,6 @@ export function SectionBaseDataset({
     [dataSources, onSecondarySourceChange],
   );
 
-  const handleJoinTypeChange = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => {
-      onJoinConfigChange({
-        joinType: e.target.value as "left" | "right" | "inner",
-        primaryKeyField: joinConfig?.primaryKeyField || "",
-        secondaryKeyField: joinConfig?.secondaryKeyField || "",
-      });
-    },
-    [joinConfig, onJoinConfigChange],
-  );
-
   const handlePrimaryKeyChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       onJoinConfigChange({
@@ -128,12 +118,46 @@ export function SectionBaseDataset({
     [joinConfig, onJoinConfigChange],
   );
 
+  // A new second source starts with empty link fields: fill them in when the pair
+  // has a known link. Saved reports always have both fields, so they are never changed.
+  useEffect(() => {
+    if (!secondaryEnabled || !secondarySourceKey) return;
+    if (joinConfig?.primaryKeyField || joinConfig?.secondaryKeyField) return;
+    if (primaryFields.length === 0 || secondaryFields.length === 0) return;
+    const suggestion = suggestLink(primarySourceKey, secondarySourceKey, primaryFields, secondaryFields);
+    if (suggestion) {
+      onJoinConfigChange({
+        joinType: joinConfig?.joinType || suggestion.joinType,
+        primaryKeyField: suggestion.primaryKeyField,
+        secondaryKeyField: suggestion.secondaryKeyField,
+      });
+    }
+  }, [secondaryEnabled, primarySourceKey, secondarySourceKey, joinConfig, primaryFields, secondaryFields, onJoinConfigChange]);
+
+  const linkLabel = knownLinkLabel(secondarySourceKey, joinConfig);
+  // "Change link" opens the fields for the second source it was clicked on.
+  const [editingLinkFor, setEditingLinkFor] = useState("");
+  const showLinkFields = !linkLabel || editingLinkFor === secondarySourceKey;
+  const sourceName = (key: string) => dataSources.find((ds) => ds.sourceKey === key)?.displayName || key;
+  const savedJoinNote = joinTypeNote(joinConfig?.joinType, sourceName(primarySourceKey));
+  const details = builtInDetails(primaryFields);
+  const detailsText =
+    details.employee && details.store
+      ? "Employee details (name, ID, designation and your project's employee fields) and store details are already included."
+      : details.employee
+        ? "Employee details (name, ID, designation and your project's employee fields) are already included."
+        : details.store
+          ? "Store details are already included."
+          : null;
+  const primaryLinkOptions = linkFieldOptions(primaryFields, joinConfig?.primaryKeyField);
+  const secondaryLinkOptions = linkFieldOptions(secondaryFields, joinConfig?.secondaryKeyField);
+
   return (
     <div className="space-y-5">
       {/* Primary Source */}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">
-          Primary Source Base <span className="text-red-500">*</span>
+          Report on <span className="text-red-500">*</span>
         </label>
         <select
           value={primarySourceKey}
@@ -181,41 +205,34 @@ export function SectionBaseDataset({
         </div>
       )}
 
-      {/* Secondary Source Toggle */}
-      <div className="border-t border-gray-100 pt-4">
-        <label className="flex items-center gap-3 cursor-pointer">
-          <div
-            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-              secondaryEnabled ? "bg-blue-600" : "bg-gray-300"
-            }`}
-            onClick={() => onSecondaryToggle(!secondaryEnabled)}
-          >
-            <span
-              className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                secondaryEnabled ? "translate-x-4" : "translate-x-0.5"
-              }`}
-            />
-          </div>
-          <span className="text-sm font-medium text-gray-700">
-            Enable Secondary Source Base
-          </span>
-        </label>
-      </div>
+      {/* Details that come with the main source, so most reports need no second source */}
+      {primarySourceKey && detailsText && (
+        <p className="rounded-md bg-[#f7fafd] px-3 py-2 text-xs leading-5 text-[#3a5272]">
+          {detailsText} Pick them in Fields &amp; Columns.
+        </p>
+      )}
 
-      {/* Secondary Source Configuration */}
-      {secondaryEnabled && (
-        <div className="pl-4 border-l-2 border-blue-100 space-y-4">
-          {/* Secondary Source Dropdown */}
+      {/* Second source: hidden until asked for */}
+      {!secondaryEnabled ? (
+        primarySourceKey && (
+          <button
+            type="button"
+            onClick={() => onSecondaryToggle(true)}
+            className="text-sm font-medium text-[#1e5fa8] hover:underline"
+          >
+            + Add data from another source
+          </button>
+        )
+      ) : (
+        <div className="space-y-4 border-t border-gray-100 pt-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Secondary Source Base
-            </label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Also show data from</label>
             <select
               value={secondarySourceKey}
               onChange={handleSecondaryChange}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
-              <option value="">Select secondary source...</option>
+              <option value="">Select a source...</option>
               {secondaryOptions.map((ds) => (
                 <option key={ds.sourceKey} value={ds.sourceKey}>
                   {ds.displayName}
@@ -224,65 +241,70 @@ export function SectionBaseDataset({
             </select>
           </div>
 
-          {/* Join Type */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Join Type
-            </label>
-            <select
-              value={joinConfig?.joinType || "left"}
-              onChange={handleJoinTypeChange}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-            >
-              <option value="left">Left Join</option>
-              <option value="right">Right Join</option>
-              <option value="inner">Inner Join</option>
-            </select>
-          </div>
-
-          {/* Join Key Mapping */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Primary Key Field
-              </label>
-              <select
-                value={joinConfig?.primaryKeyField || ""}
-                onChange={handlePrimaryKeyChange}
-                className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                  errors.joinKey ? "border-red-500" : "border-gray-300"
-                }`}
+          {secondarySourceKey && !showLinkFields && (
+            <div className="flex items-center justify-between text-sm text-gray-700">
+              <span>{linkLabel}</span>
+              <button
+                type="button"
+                onClick={() => setEditingLinkFor(secondarySourceKey)}
+                className="text-xs text-[#3a5272] hover:underline"
               >
-                <option value="">Select field...</option>
-                {primaryFields.map((f) => (
-                  <option key={f.fieldKey} value={f.fieldKey}>
-                    {f.displayName}
-                  </option>
-                ))}
-              </select>
+                Change link
+              </button>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Secondary Key Field
-              </label>
-              <select
-                value={joinConfig?.secondaryKeyField || ""}
-                onChange={handleSecondaryKeyChange}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">Select field...</option>
-                {secondaryFields.map((f) => (
-                  <option key={f.fieldKey} value={f.fieldKey}>
-                    {f.displayName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          {errors.joinKey && (
-            <p className="text-xs text-red-500">{errors.joinKey}</p>
           )}
+
+          {secondarySourceKey && showLinkFields && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Match rows where</label>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                <select
+                  aria-label={`${sourceName(primarySourceKey)} field to match`}
+                  value={joinConfig?.primaryKeyField || ""}
+                  onChange={handlePrimaryKeyChange}
+                  className={`w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                    errors.joinKey ? "border-red-500" : "border-gray-300"
+                  }`}
+                >
+                  <option value="">{sourceName(primarySourceKey)} field...</option>
+                  {primaryLinkOptions.map((f) => (
+                    <option key={f.fieldKey} value={f.fieldKey}>
+                      {sourceName(primarySourceKey)}: {f.displayName || f.fieldKey}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs text-[#3a5272]">equals</span>
+                <select
+                  aria-label={`${sourceName(secondarySourceKey)} field to match`}
+                  value={joinConfig?.secondaryKeyField || ""}
+                  onChange={handleSecondaryKeyChange}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                >
+                  <option value="">{sourceName(secondarySourceKey)} field...</option>
+                  {secondaryLinkOptions.map((f) => (
+                    <option key={f.fieldKey} value={f.fieldKey}>
+                      {sourceName(secondarySourceKey)}: {f.displayName || f.fieldKey}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+          {errors.joinKey && <p className="text-xs text-red-500">{errors.joinKey}</p>}
           <LinkCheckNote state={linkCheck} />
+          {secondarySourceKey && (
+            <p className="text-xs text-[#7a95b5]">
+              {savedJoinNote ??
+                `Every ${sourceName(primarySourceKey)} row is kept; ${sourceName(secondarySourceKey)} columns stay empty where nothing matches.`}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => onSecondaryToggle(false)}
+            className="text-xs text-[#3a5272] hover:underline"
+          >
+            Remove second source
+          </button>
         </div>
       )}
 

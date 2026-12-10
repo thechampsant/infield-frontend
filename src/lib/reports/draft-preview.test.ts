@@ -45,19 +45,10 @@ describe("linkToCheck", () => {
     expect(linkToCheck({ ...base, joinType: "left", secondaryKeyField: "" })).toBeNull();
   });
 
-  it("checks from the side that keeps every row", () => {
-    expect(linkToCheck({ ...base, joinType: "left" })).toEqual({
-      primarySourceKey: "VISITS",
-      secondarySourceKey: "ATTENDANCE",
-      primaryKeyField: "userId",
-      secondaryKeyField: "user",
-    });
-    expect(linkToCheck({ ...base, joinType: "right" })).toEqual({
-      primarySourceKey: "ATTENDANCE",
-      secondarySourceKey: "VISITS",
-      primaryKeyField: "user",
-      secondaryKeyField: "userId",
-    });
+  it("checks from the main source for every join type, as the engine runs them", () => {
+    const expected = { primarySourceKey: "VISITS", secondarySourceKey: "ATTENDANCE", primaryKeyField: "userId", secondaryKeyField: "user" };
+    expect(linkToCheck({ ...base, joinType: "left" })).toEqual(expected);
+    expect(linkToCheck({ ...base, joinType: "right" })).toEqual(expected);
   });
 });
 

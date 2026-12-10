@@ -45,7 +45,10 @@ export function describeFill(filled: number, checked: number): { tone: Tone; lab
   return { tone: "good", label };
 }
 
-/** The link to test, flipped for a right join so the side that keeps every row is checked. */
+/**
+ * The link to test. The engine runs every join type from the main source (a right
+ * join works like a left one), so the check always starts there too.
+ */
 export function linkToCheck(input: {
   primarySourceKey: string;
   secondarySourceKey: string;
@@ -55,14 +58,6 @@ export function linkToCheck(input: {
 }) {
   if (!input.primarySourceKey || !input.secondarySourceKey || !input.primaryKeyField || !input.secondaryKeyField) {
     return null;
-  }
-  if (input.joinType === "right") {
-    return {
-      primarySourceKey: input.secondarySourceKey,
-      secondarySourceKey: input.primarySourceKey,
-      primaryKeyField: input.secondaryKeyField,
-      secondaryKeyField: input.primaryKeyField,
-    };
   }
   return {
     primarySourceKey: input.primarySourceKey,
