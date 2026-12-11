@@ -1,9 +1,28 @@
 import type { ReportConfigDocument } from "@/lib/api/report-config-service";
+import type { BackendUser } from "@/lib/api/types";
+import { canManageReports } from "@/lib/auth/permissions";
 
 const REPORTS_CHANGED_EVENT = "infield:reports-changed";
 const REPORT_TITLE_CHANGED_EVENT = "infield:report-title-changed";
 
 const reportTitleCache = new Map<string, string>();
+
+export function isReportVisibleToUser(
+  report: Pick<ReportConfigDocument, "status" | "accessRoles">,
+  user?: BackendUser | null,
+): boolean {
+  if (canManageReports(user)) return true;
+  if (report.status && report.status !== "published") return false;
+  const roles = report.accessRoles || [];
+  if (roles.length === 0) return true;
+  const candidates = [
+    user?.designation?.id,
+    user?.designation?.name,
+    user?.designation?.roleName,
+  ].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+  if (candidates.length === 0) return true;
+  return roles.some((role) => candidates.includes(role));
+}
 
 export function isReportFavoriteForUser(
   report: Pick<ReportConfigDocument, "favorites">,

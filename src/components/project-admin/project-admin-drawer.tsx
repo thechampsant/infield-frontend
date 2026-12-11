@@ -26,11 +26,13 @@ import {
 import { reportConfigService } from "@/lib/api/report-config-service";
 import {
   isReportFavoriteForUser,
+  isReportVisibleToUser,
   subscribeReportsChanged,
 } from "@/lib/reports/report-nav-state";
 import { useConnectBadge } from "@/hooks/use-connect-socket";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
+  canManageReports,
   canNavigateBackToProjects,
   resolvedAdminAccess,
 } from "@/lib/auth/permissions";
@@ -109,7 +111,8 @@ export function ProjectAdminDrawer({
         ]
       : []),
     ...projectAdminDrawerNav(accountCode, projectCode, {
-    adminAccess: resolvedAdminAccess(user),
+      adminAccess: resolvedAdminAccess(user),
+      canManageReports: canManageReports(user),
     }),
   ];
 
@@ -163,10 +166,13 @@ export function ProjectAdminDrawer({
         .listConfigs(projectId)
         .then((configs) => {
           if (cancelled) return;
-          const favCount = configs.filter((cfg) =>
+          const visible = configs.filter((cfg) =>
+            isReportVisibleToUser(cfg, user),
+          );
+          const favCount = visible.filter((cfg) =>
             isReportFavoriteForUser(cfg, user),
           ).length;
-          setReportCounts({ all: configs.length, favorites: favCount });
+          setReportCounts({ all: visible.length, favorites: favCount });
         })
         .catch(() => {
           // Keep existing counts on transient failure

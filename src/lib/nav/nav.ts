@@ -136,6 +136,7 @@ export function projectAdminDrawerNav(
   projectCode: string,
   options?: {
     canManageModules?: boolean;
+    canManageReports?: boolean;
     adminAccess?: Array<
       "uploaders" | "modules" | "web-modules" | "form-builder" | "reports" | "dashboards"
     >;
@@ -172,6 +173,7 @@ export function projectAdminDrawerNav(
     });
   }
   if (has("reports")) {
+    const canManageReports = options?.canManageReports !== false;
     items.push({
       label: "Reports",
       href: `${base}/reports`,
@@ -189,12 +191,16 @@ export function projectAdminDrawerNav(
           href: `${base}/reports?tab=favorites`,
           icon: "star",
         },
-        {
-          key: "new-report",
-          label: "New Report",
-          href: `${base}/reports/new`,
-          icon: "plus",
-        },
+        ...(canManageReports
+          ? [
+              {
+                key: "new-report",
+                label: "New Report",
+                href: `${base}/reports/new`,
+                icon: "plus" as const,
+              },
+            ]
+          : []),
       ],
     });
   }

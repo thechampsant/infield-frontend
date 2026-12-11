@@ -44,4 +44,14 @@ describe("projectAdminDrawerNav", () => {
       },
     ]);
   });
+
+  it("hides New Report for view-only report users when canManageReports is false", () => {
+    const items = projectAdminDrawerNav("ACC", "PRJ", {
+      adminAccess: ["reports"],
+      canManageReports: false,
+    });
+    const reports = items.find((item) => item.label === "Reports");
+
+    expect(reports?.children?.map((c) => c.key)).toEqual(["all-reports", "favorites"]);
+  });
 });
