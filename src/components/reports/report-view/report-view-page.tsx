@@ -13,7 +13,9 @@ import {
   ORIENT_PROJECT_ID,
   defaultOrientLoadDateRange,
 } from "@/lib/orient/orient-report.constants";
-import { useProjectContext } from "@/lib/project-admin/project-context";
+import { useOptionalAuth } from "@/lib/auth/auth-context";
+import { canManageReports } from "@/lib/auth/permissions";
+import { useOptionalProjectContext } from "@/lib/project-admin/project-context";
 import type {
   ReportConfigDocument,
   ReportFilter,
@@ -33,11 +35,10 @@ import {
   isExportJobInProgress,
 } from "@/lib/reports/report-export-job";
 import {
-  formatMultiValueText,
-  isSameFilterValue,
-  parseMultiValueText,
+  extractColumnFilterOptions,
   resolveReportFilterLabel,
 } from "@/lib/reports/report-filter-helpers";
+import { MultiSelectFilter } from "./multi-select-filter";
 import { ReportDataTable } from "./report-data-table";
 import { ReportExportBanners } from "./report-export-banners";
 import { setCachedReportTitle } from "@/lib/reports/report-nav-state";
@@ -50,20 +51,33 @@ import {
 } from "./report-date-presets";
 
 interface ReportViewPageProps {
-  accountCode: string;
-  projectCode: string;
+  accountCode?: string;
+  projectCode?: string;
   reportId: string;
+  baseUrl?: string;
 }
 
 export function ReportViewPage({
   accountCode,
-  projectCode,
+  projectCode = "",
   reportId,
+  baseUrl: baseUrlProp,
 }: ReportViewPageProps) {
   const router = useRouter();
-  const baseUrl = `/project-admin/${accountCode}/${projectCode}/reports`;
-  const { projectId: contextProjectId } = useProjectContext();
+  const projectContext = useOptionalProjectContext();
+  const auth = useOptionalAuth();
   const reportsShell = useOptionalReportsShell();
+  const baseUrl =
+    baseUrlProp ||
+    reportsShell?.baseUrl ||
+    (accountCode && projectCode
+      ? `/project-admin/${accountCode}/${projectCode}/reports`
+      : "/workspace/reports");
+  const contextProjectId =
+    projectContext?.projectId || reportsShell?.projectId || auth?.user?.projectId || "";
+  const canManage = reportsShell
+    ? reportsShell.canManage
+    : canManageReports(auth?.user);
 
   const [config, setConfig] = useState<ReportConfigDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,6 +92,11 @@ export function ReportViewPage({
   const [dataLoaded, setDataLoaded] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedQuery, setLoadedQuery] = useState<{
+    filters: Record<string, unknown>;
+    fromDate?: string;
+    toDate?: string;
+  } | null>(null);
 
   // Filter state
   const [filterValues, setFilterValues] = useState<Record<string, unknown>>({});
@@ -145,19 +164,12 @@ export function ReportViewPage({
             }]),
         ));
 
-        // Build full column list: selected source columns + calculated fields
-        const selectedCalculatedColumns = (cfg.selectedColumns || []).filter((column) =>
-          (cfg.calculatedFields || []).some((field) => field.fieldName === column.fieldKey),
+        // Preserve configured column ordering from Report Builder
+        setColumns(
+          [...(cfg.selectedColumns || [])].sort(
+            (a, b) => (a.order ?? 0) - (b.order ?? 0),
+          ),
         );
-        const calcColumns = selectedCalculatedColumns.map((selected) => ({
-          ...selected,
-          order: selected.order,
-        }));
-        const selectedCalcNames = new Set(selectedCalculatedColumns.map((column) => column.fieldKey));
-        setColumns([
-          ...(cfg.selectedColumns || []).filter((column) => !selectedCalcNames.has(column.fieldKey)),
-          ...calcColumns,
-        ]);
       } catch (err) {
         if (!mounted) return;
         setError(err instanceof Error ? err.message : "Failed to load report");
@@ -179,6 +191,13 @@ export function ReportViewPage({
     });
   }, [exportSessionKey]);
 
+  const showDateRange = Boolean(
+    config &&
+      (config.dateFilter?.fieldKey ||
+        (config.filters || []).some((f) => f.controlType === "date-range") ||
+        isOrientProject(projectCode)),
+  );
+
   // Load data
   const handleLoadData = useCallback(
     async (requestedPage = page, clearExcel = true, visitView = filterValues.visitView) => {
@@ -194,6 +213,12 @@ export function ReportViewPage({
       const useOrientApi = isOrientProject(projectCode) && !!orientType;
       const orientProjectId =
         contextProjectId || config.projectId || ORIENT_PROJECT_ID;
+      const effectiveFromDate = showDateRange ? (fromDate || undefined) : undefined;
+      const effectiveToDate = showDateRange ? (toDate || undefined) : undefined;
+      const effectiveFilters =
+        config.primarySource?.sourceKey === "OD_PORTAL_VISITS"
+          ? { ...filterValues, visitView }
+          : { ...filterValues };
 
       const timeout = setTimeout(() => {
         setLoadError(
@@ -208,21 +233,25 @@ export function ReportViewPage({
               projectId: orientProjectId,
               page: requestedPage,
               pageSize,
-              fromDate: fromDate || undefined,
-              toDate: toDate || undefined,
+              fromDate: effectiveFromDate,
+              toDate: effectiveToDate,
             })
           : await reportConfigService.executeReport({
               reportId,
-              filters: config.primarySource?.sourceKey === "OD_PORTAL_VISITS"
-                ? { ...filterValues, visitView } : filterValues,
+              filters: effectiveFilters,
               page: requestedPage,
               pageSize,
-              fromDate: fromDate || undefined,
-              toDate: toDate || undefined,
+              fromDate: effectiveFromDate,
+              toDate: effectiveToDate,
             });
         clearTimeout(timeout);
         setLoadError(null);
         setData(result.data || []);
+        setLoadedQuery({
+          filters: effectiveFilters,
+          fromDate: effectiveFromDate,
+          toDate: effectiveToDate,
+        });
         if (result.columns?.length) {
           const calculatedNames = new Set((config.calculatedFields || []).map((field) => field.fieldName));
           const selectedCalculatedColumns = (config.selectedColumns || []).filter((column) =>
@@ -272,23 +301,37 @@ export function ReportViewPage({
         setLoadingData(false);
       }
     },
-    [config, reportId, filterValues, page, pageSize, fromDate, toDate, projectCode, contextProjectId, exportSessionKey],
+    [config, reportId, filterValues, page, pageSize, fromDate, toDate, showDateRange, projectCode, contextProjectId, exportSessionKey],
   );
 
   // Handle export — enqueue a job; session poll + banner handle the rest
   const handleExport = useCallback(async () => {
     if (!config || !exportProjectId || !exportSessionKey) return;
+    const exportBehaviour = config.outputSettings?.exportBehaviour;
+    const useLoadedSnapshot = exportBehaviour === "load-then-export" && loadedQuery !== null;
+    const effectiveFilters = useLoadedSnapshot ? loadedQuery.filters : filterValues;
+    const effectiveFromDate = useLoadedSnapshot
+      ? loadedQuery.fromDate
+      : showDateRange
+        ? (fromDate || undefined)
+        : undefined;
+    const effectiveToDate = useLoadedSnapshot
+      ? loadedQuery.toDate
+      : showDateRange
+        ? (toDate || undefined)
+        : undefined;
+
     await startReportExport({
       sessionKey: exportSessionKey,
       projectId: exportProjectId,
       reportId,
-      filters: filterValues,
+      filters: effectiveFilters,
       format: config.outputSettings?.fileFormat || "xls",
-      fromDate: fromDate || undefined,
-      toDate: toDate || undefined,
+      fromDate: effectiveFromDate,
+      toDate: effectiveToDate,
       estimatedTotal: totalCount > 0 ? totalCount : undefined,
     });
-  }, [config, reportId, filterValues, fromDate, toDate, exportProjectId, exportSessionKey, totalCount]);
+  }, [config, reportId, filterValues, fromDate, toDate, showDateRange, loadedQuery, exportProjectId, exportSessionKey, totalCount]);
 
   const handleDownloadReady = useCallback(() => {
     if (!exportSessionKey) return;
@@ -344,7 +387,7 @@ export function ReportViewPage({
 
   return (
     <div className={reportsShell ? "mx-auto max-w-6xl" : "mx-auto max-w-7xl"}>
-      {reportsShell?.headerActionsEl
+      {canManage && reportsShell?.headerActionsEl
         ? createPortal(
             <Link
               href={`${baseUrl}/${reportId}/edit`}
@@ -379,6 +422,7 @@ export function ReportViewPage({
         </p>
       ) : null}
 
+      {showDateRange && (
       <section className="mb-4 rounded-lg border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
         <div className="mb-3 flex items-center gap-2">
           <CalendarDays className="h-4 w-4 text-[#1e5fa8]" />
@@ -442,23 +486,34 @@ export function ReportViewPage({
           )}
         </div>
       </section>
+      )}
 
       {/* Filters */}
       {config.filters && config.filters.length > 0 && (
-        <section className="mb-6 rounded-lg border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
+        <section className="mb-4 rounded-lg border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
           <div className="mb-3 flex items-center gap-2">
             <Filter className="h-4 w-4 text-[#1e5fa8]" />
             <h3 className="text-sm font-bold text-[#0c1929]">Filters</h3>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="flex flex-wrap items-end gap-3">
             {config.filters.map((filter) => (
-              <FilterControl
+              <div
                 key={filter.fieldKey}
-                filter={filter}
-                label={resolveReportFilterLabel(filter, config.selectedColumns)}
-                value={filterValues[filter.fieldKey]}
-                onChange={(val) => handleFilterChange(filter.fieldKey, val)}
-              />
+                className={
+                  filter.controlType === "date-range" || filter.controlType === "numeric-range"
+                    ? "min-w-[240px] flex-1 max-w-[320px]"
+                    : "min-w-[180px] flex-1 max-w-[250px]"
+                }
+              >
+                <FilterControl
+                  filter={filter}
+                  label={resolveReportFilterLabel(filter, config.selectedColumns)}
+                  projectId={exportProjectId}
+                  rowOptions={extractColumnFilterOptions(filter, config.selectedColumns, data)}
+                  value={filterValues[filter.fieldKey]}
+                  onChange={(val) => handleFilterChange(filter.fieldKey, val)}
+                />
+              </div>
             ))}
           </div>
         </section>
@@ -491,8 +546,8 @@ export function ReportViewPage({
         </div>
       )}
 
-      {/* Actions */}
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      {/* Actions (top-right above the table) */}
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
         {!isDirectExport && (
           <button
             type="button"
@@ -554,11 +609,15 @@ export function ReportViewPage({
 function FilterControl({
   filter,
   label,
+  projectId,
+  rowOptions,
   value,
   onChange,
 }: {
   filter: ReportFilter;
   label: string;
+  projectId?: string;
+  rowOptions?: string[];
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
@@ -664,44 +723,15 @@ function FilterControl({
 
     case "dropdown":
     default:
-      return <MultiValueFilterInput label={label} value={value} onChange={onChange} />;
+      return (
+        <MultiSelectFilter
+          label={label}
+          fieldKey={filter.fieldKey}
+          projectId={projectId}
+          rowOptions={rowOptions}
+          value={value}
+          onChange={onChange}
+        />
+      );
   }
-}
-
-// Keeps the text exactly as typed; rebuilding it from the parsed values would drop a
-// trailing space or comma on every keystroke ("Modern Retail" → "ModernRetail").
-function MultiValueFilterInput({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: unknown;
-  onChange: (value: unknown) => void;
-}) {
-  const [text, setText] = useState(() => formatMultiValueText(value));
-  const [syncedValue, setSyncedValue] = useState(value);
-
-  // Pick up a value changed from outside (e.g. a reset) without disturbing what is being typed.
-  if (value !== syncedValue) {
-    setSyncedValue(value);
-    if (!isSameFilterValue(text, value)) setText(formatMultiValueText(value));
-  }
-
-  return (
-    <div>
-      <label className="mb-1 block text-xs font-semibold text-[#3a5272]">{label}</label>
-      <input
-        type="text"
-        placeholder="Type values, separate with commas"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const values = parseMultiValueText(e.target.value);
-          onChange(values.length ? values : undefined);
-        }}
-        className="w-full rounded-md border border-[#c8d8eb] px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#ddeeff]"
-      />
-    </div>
-  );
 }

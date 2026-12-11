@@ -36,6 +36,7 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/project-admin/project-context", () => ({
   useProjectContext: () => ({ projectId: "project-17" }),
+  useOptionalProjectContext: () => ({ projectId: "project-17" }),
 }));
 vi.mock("@/lib/api/report-config-service", () => ({
   reportConfigService: { getConfig: vi.fn(), executeReport: vi.fn() },
@@ -301,5 +302,61 @@ describe("web report default selection and explicit actions", () => {
     const tree = await mount(props.projectCode, "both");
     expect(button(tree, "Load").props.disabled).toBe(false);
     expect(button(tree, "Export").props.disabled).toBe(false);
+  });
+
+  it("hides Date Range when no date filter is configured and omits date bounds on Load", async () => {
+    vi.mocked(reportConfigService.getConfig).mockResolvedValue({
+      projectId: "project-17",
+      reportName: "No Date Filter Report",
+      primarySource: { sourceKey: "USER_MASTER", collectionName: "users" },
+      accessRoles: [],
+      dataScope: {},
+      status: "published",
+      selectedColumns: [
+        { fieldKey: "firstName", sourceKey: "USER_MASTER", headerName: "Name", order: 1, fieldType: "TXT" },
+      ],
+      calculatedFields: [],
+      filters: [
+        { fieldKey: "designation", controlType: "dropdown", sourceKey: "USER_MASTER", fieldType: "TXT", order: 1 },
+      ],
+      outputSettings: { exportBehaviour: "load-then-export", fileFormat: "xls" },
+    } satisfies ReportConfigDocument);
+    render();
+    hooks.mounting = false;
+    hooks.effects.forEach((effect) => effect());
+    await Promise.resolve();
+    const tree = render();
+    expect(dateInputs(tree)).toHaveLength(0);
+    await button(tree, "Load").props.onClick!();
+    expect(reportConfigService.executeReport).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        reportId: "report-1",
+        fromDate: undefined,
+        toDate: undefined,
+      }),
+    );
+  });
+
+  it("exports the loaded filter snapshot even if filters are edited before clicking Export", async () => {
+    let tree = await mount();
+    await button(tree, "Load").props.onClick!();
+    dateInputs(render())[0].props.onChange!({ target: { value: "2026-10-01" } });
+    tree = render();
+    await button(tree, "Export").props.onClick!();
+    expect(startReportExport).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        fromDate: "2026-11-01",
+        toDate: "2026-11-05",
+      }),
+    );
+  });
+
+  it("renders Load before Export in the action bar", async () => {
+    const tree = await mount();
+    const buttonLabels = elements(tree)
+      .filter((el) => el.type === "button")
+      .map((el) => elementsText(el.props.children))
+      .filter((label) => label === "Load" || label === "Export");
+    expect(buttonLabels).toEqual(["Load", "Export"]);
   });
 });

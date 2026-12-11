@@ -18,6 +18,7 @@ export interface ReportsHeaderProps {
   activeTab: "all" | "favorites" | "new" | "view" | "edit";
   activeReportLabel?: string;
   counts?: ReportsHeaderTabCounts | null;
+  canManage?: boolean;
   actionsSlotRef?: (el: HTMLDivElement | null) => void;
   defaultActions?: ReactNode;
 }
@@ -31,6 +32,7 @@ export function ReportsHeader({
   activeTab,
   activeReportLabel,
   counts,
+  canManage = true,
   actionsSlotRef,
   defaultActions,
 }: ReportsHeaderProps) {
@@ -144,17 +146,19 @@ export function ReportsHeader({
             )}
           </Link>
 
-          <Link
-            href={`${baseUrl}/new`}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs transition whitespace-nowrap ${
-              activeTab === "new"
-                ? "border-[#1e5fa8] font-bold text-[#1e5fa8]"
-                : "border-transparent font-semibold text-[#3a5272] hover:text-[#1e5fa8]"
-            }`}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New Report</span>
-          </Link>
+          {canManage && (
+            <Link
+              href={`${baseUrl}/new`}
+              className={`inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs transition whitespace-nowrap ${
+                activeTab === "new"
+                  ? "border-[#1e5fa8] font-bold text-[#1e5fa8]"
+                  : "border-transparent font-semibold text-[#3a5272] hover:text-[#1e5fa8]"
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Report</span>
+            </Link>
+          )}
 
           {(activeTab === "view" || activeTab === "edit") && activeReportLabel && (
             <span className="inline-flex items-center gap-1.5 border-b-2 border-[#1e5fa8] px-3.5 py-2.5 text-xs font-bold text-[#1e5fa8] whitespace-nowrap">
