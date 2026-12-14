@@ -161,6 +161,15 @@ export const PROJECT_MODULE_CATALOG: ProjectModuleDefinition[] = [
     configPath: "modules/store-profile",
   },
   {
+    id: "profile-documents",
+    name: "Documents",
+    description: "Choose which designations can access official letters and payslips in their profile.",
+    accent: "purple",
+    defaultEnabled: false,
+    comingSoon: false,
+    configPath: "modules/profile-documents",
+  },
+  {
     id: "helpdesk",
     name: "Helpdesk",
     description: "Enable Helpdesk for this project's mobile app.",

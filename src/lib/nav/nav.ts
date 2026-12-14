@@ -102,10 +102,28 @@ export function projectAdminNav(accountCode: string, projectCode: string): NavSe
   ];
 }
 
+export type ProjectAdminDrawerIcon =
+  | "users"
+  | "settings"
+  | "fileText"
+  | "pieChart"
+  | "refreshCw"
+  | "layoutDashboard"
+  | "star"
+  | "plus";
+
+export type ProjectAdminDrawerSubItem = {
+  key: string;
+  label: string;
+  href: string;
+  icon?: ProjectAdminDrawerIcon;
+};
+
 export type ProjectAdminDrawerItem = {
   label: string;
   href: string;
-  icon: "users" | "settings" | "fileText" | "pieChart" | "refreshCw" | "layoutDashboard";
+  icon: ProjectAdminDrawerIcon;
+  children?: ProjectAdminDrawerSubItem[];
 };
 
 export function projectAdminBase(accountCode: string, projectCode: string): string {
@@ -118,6 +136,7 @@ export function projectAdminDrawerNav(
   projectCode: string,
   options?: {
     canManageModules?: boolean;
+    canManageReports?: boolean;
     adminAccess?: Array<
       "uploaders" | "modules" | "web-modules" | "form-builder" | "reports" | "dashboards"
     >;
@@ -154,7 +173,36 @@ export function projectAdminDrawerNav(
     });
   }
   if (has("reports")) {
-    items.push({ label: "Reports", href: `${base}/reports`, icon: "pieChart" });
+    const canManageReports = options?.canManageReports !== false;
+    items.push({
+      label: "Reports",
+      href: `${base}/reports`,
+      icon: "pieChart",
+      children: [
+        {
+          key: "all-reports",
+          label: "All Reports",
+          href: `${base}/reports`,
+          icon: "fileText",
+        },
+        {
+          key: "favorites",
+          label: "Favorites",
+          href: `${base}/reports?tab=favorites`,
+          icon: "star",
+        },
+        ...(canManageReports
+          ? [
+              {
+                key: "new-report",
+                label: "New Report",
+                href: `${base}/reports/new`,
+                icon: "plus" as const,
+              },
+            ]
+          : []),
+      ],
+    });
   }
   if (has("dashboards")) {
     items.push({

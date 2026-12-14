@@ -52,17 +52,49 @@ export function SectionFilters({
     [secondaryFields],
   );
 
+  const displayNameByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const f of primaryFields) {
+      map.set(`${primarySourceKey}:${f.fieldKey}`, f.displayName);
+    }
+    for (const f of secondaryFields) {
+      map.set(`${secondarySourceKey}:${f.fieldKey}`, f.displayName);
+    }
+    return map;
+  }, [primaryFields, primarySourceKey, secondaryFields, secondarySourceKey]);
+
   // Convert between SelectedField and ReportFilter
   const selectedAsFields: SelectedField[] = useMemo(
     () =>
-      selectedFilters.map((f) => ({
-        fieldKey: f.fieldKey,
+      selectedFilters.map((f) => {
+        const filterLeafKey = f.fieldKey.split(".").at(-1) || f.fieldKey;
+        const sourceFields = f.sourceKey === primarySourceKey
+          ? primaryFields
+          : f.sourceKey === secondarySourceKey
+            ? secondaryFields
+            : [...primaryFields, ...secondaryFields];
+        const resolvedField = sourceFields.find((field) => field.fieldKey === f.fieldKey) ||
+          sourceFields.find((field) => field.fieldKey.endsWith(`.${filterLeafKey}`));
+        const resolvedFieldKey = resolvedField?.fieldKey || f.fieldKey;
+        const label =
+          displayNameByKey.get(`${f.sourceKey}:${f.fieldKey}`) ||
+          resolvedField?.displayName || f.fieldKey;
+        return {
+        fieldKey: resolvedFieldKey,
         sourceKey: f.sourceKey,
-        headerName: f.fieldKey,
+          headerName: label,
         fieldType: f.fieldType,
-        displayName: f.fieldKey,
-      })),
-    [selectedFilters],
+          displayName: label,
+        };
+      }),
+    [
+      selectedFilters,
+      displayNameByKey,
+      primaryFields,
+      primarySourceKey,
+      secondaryFields,
+      secondarySourceKey,
+    ],
   );
 
   const handleSelectionChange = useCallback(
@@ -81,9 +113,9 @@ export function SectionFilters({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-gray-500">
-        Select fields to use as runtime filters on the Report View. Max 20 filters.
-      </p>
+      <div className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff] px-3.5 py-3 text-xs leading-5 text-[#1e3a5f]">
+        Pick fields to enable as filters. Users running this report will see them as input controls. Tip: typical picks are date range, region, user name, and store name.
+      </div>
       <FieldPickerPanel
         availableFields={filterablePrimary}
         sourceKey={primarySourceKey}

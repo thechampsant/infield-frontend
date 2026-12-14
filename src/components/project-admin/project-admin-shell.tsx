@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { ProtectedRoute } from "@/components/auth/protected-route";
+import { ProtectedShell, useRequestSignOut } from "@/components/shell/protected-shell";
 import { InfieldSplash } from "@/components/brand/infield-splash";
 import {
   ProjectAdminDrawer,
@@ -13,7 +12,6 @@ import {
   ProjectContextProvider,
   useProjectContext,
 } from "@/lib/project-admin/project-context";
-import { useAuth } from "@/lib/auth/auth-context";
 import { authService } from "@/lib/api/auth-service";
 import { ModuleConfigAccessGuard } from "@/components/auth/module-config-access-guard";
 
@@ -82,8 +80,7 @@ export function normalizePaProfile(
 }
 
 function ProjectAdminShellInner({ children }: { children: ReactNode }) {
-  const router = useRouter();
-  const { logout } = useAuth();
+  const requestSignOut = useRequestSignOut();
   const ctx = useProjectContext();
   const [profile, setProfile] = useState<PaProfile>({
     name: "Admin",
@@ -111,11 +108,6 @@ function ProjectAdminShellInner({ children }: { children: ReactNode }) {
     };
   }, [ctx.projectName]);
 
-  async function handleLogout() {
-    await logout();
-    router.replace("/login");
-  }
-
   if (ctx.loading) {
     return <InfieldSplash message="Loading project" className="infield-splash-screen--overlay" />;
   }
@@ -141,7 +133,7 @@ function ProjectAdminShellInner({ children }: { children: ReactNode }) {
         projectName={ctx.projectName}
         accountName={ctx.accountName}
         backHref={ctx.backHref}
-        onLogout={handleLogout}
+        onLogout={requestSignOut}
       />
       <div className="pa-main-column">
         <ProjectAdminTopbar
@@ -150,7 +142,7 @@ function ProjectAdminShellInner({ children }: { children: ReactNode }) {
           accountName={ctx.accountName}
           accountCode={ctx.accountCode}
           projectCode={ctx.projectCode}
-          onSignOut={handleLogout}
+          onSignOut={requestSignOut}
         />
         <main className="pa-stage" aria-label={`Project admin — ${profile.role}`}>
           <div className="pa-content-wrap">
@@ -177,10 +169,10 @@ export function ProjectAdminShell({
   children: ReactNode;
 }) {
   return (
-    <ProtectedRoute>
+    <ProtectedShell>
       <ProjectContextProvider accountCode={accountCode} projectCode={projectCode}>
         <ProjectAdminShellInner>{children}</ProjectAdminShellInner>
       </ProjectContextProvider>
-    </ProtectedRoute>
+    </ProtectedShell>
   );
 }

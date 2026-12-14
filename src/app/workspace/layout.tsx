@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { MasterShell } from "@/components/shell/master-shell";
 import type { ClientBrandDisplay } from "@/components/shell/master-shell";
-import { ProtectedRoute } from "@/components/auth/protected-route";
+import { ProtectedShell } from "@/components/shell/protected-shell";
 import { managerNav } from "@/lib/nav/nav";
 import { useAuth } from "@/lib/auth/auth-context";
 import { fetchClientBrand } from "@/lib/api/shell-service";
@@ -16,8 +15,7 @@ export default function WorkspaceLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [notificationCount, setNotificationCount] = useState(0);
   const [clientBrand, setClientBrand] = useState<ClientBrandDisplay | null>(
     null,
@@ -70,13 +68,8 @@ export default function WorkspaceLayout({
     user?.email?.split("@")[0] ||
     "Manager";
 
-  async function handleLogout() {
-    await logout();
-    router.replace("/login");
-  }
-
   return (
-    <ProtectedRoute>
+    <ProtectedShell>
       <MasterShell
         sections={sections}
         brandTag="V5 Global"
@@ -89,10 +82,9 @@ export default function WorkspaceLayout({
           name: displayName,
           role: user?.role ?? "Manager",
         }}
-        onLogout={handleLogout}
       >
         {children}
       </MasterShell>
-    </ProtectedRoute>
+    </ProtectedShell>
   );
 }

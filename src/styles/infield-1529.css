@@ -677,7 +677,7 @@
    ------------------------------------------------------------ */
 .upload-area { border: 2px dashed var(--if2-border2); border-radius: var(--if2-r-lg); padding: var(--if2-sp-32) var(--if2-sp-24); text-align: center; cursor: pointer; }
 .upload-area:hover { border-color: var(--if2-blue); background: var(--if2-blue-pale); }
-.upload-area svg { width: 36px; height: 36px; stroke: var(--if2-text-muted); stroke-width: 1.5; margin-bottom: var(--if2-sp-12); }
+.upload-area svg { display: block; margin-inline: auto; width: 36px; height: 36px; stroke: var(--if2-text-muted); stroke-width: 1.5; margin-bottom: var(--if2-sp-12); }
 .upload-area-title { font-size: 13px; font-weight: 700; color: var(--if2-text); margin-bottom: var(--if2-sp-4); }
 .upload-area-sub   { font-size: 11px; color: var(--if2-text-muted); }
 .upload-area-link  { color: var(--if2-blue); font-weight: 600; text-decoration: underline; }

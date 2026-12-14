@@ -219,14 +219,15 @@ export const realAdminApi: AdminApi = {
       extraParams.accountId = accountId;
     }
 
-    const response = await apiClient.get<unknown>(
+    const response = await apiClient.getRaw<{ meta?: { totalCount?: number } }>(
       `/api/v1/projects${buildQueryString(query, extraParams)}`,
     );
-    return normalizePaginatedList<BackendProject, Project>(
+    const page = normalizePaginatedList<BackendProject, Project>(
       response,
       (p) => mapProject(p, accountCode),
       query,
     );
+    return { ...page, total: response.meta?.totalCount ?? page.total };
   },
 
   async listProjectsByAccountId(

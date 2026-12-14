@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ReportSelectedColumn } from "@/lib/api/report-config-service";
 import {
+  extractColumnFilterOptions,
   formatMultiValueText,
   isSameFilterValue,
+  normalizeSelectedFilterValues,
   parseMultiValueText,
   resolveReportFilterLabel,
 } from "./report-filter-helpers";
@@ -68,11 +70,43 @@ describe("resolveReportFilterLabel", () => {
     expect(resolveReportFilterLabel({ fieldKey: "function" }, renamed)).toBe("Channel");
   });
 
+  it("resolves joined user filters back to their selected column label", () => {
+    expect(
+      resolveReportFilterLabel(
+        { fieldKey: "_reportUser.email" },
+        [column("userMaster.email", "Email ID")],
+      ),
+    ).toBe("Email ID");
+  });
+
   it("trims the header and falls back to the field key", () => {
     expect(resolveReportFilterLabel({ fieldKey: "manager.l1.employeeId" }, columns)).toBe(
       "Manager E code",
     );
     expect(resolveReportFilterLabel({ fieldKey: "dept" }, columns)).toBe("dept");
     expect(resolveReportFilterLabel({ fieldKey: "dept" }, undefined)).toBe("dept");
+  });
+});
+
+describe("extractColumnFilterOptions & normalizeSelectedFilterValues", () => {
+  it("extracts sorted distinct values from loaded rows and ignores missing markers", () => {
+    const columns = [column("userMaster.designation", "Designation")];
+    const rows = [
+      { Designation: "RSM" },
+      { Designation: "ASM" },
+      { Designation: "-" },
+      { Designation: null },
+      { Designation: "ASM" },
+    ];
+    expect(extractColumnFilterOptions({ fieldKey: "designation" }, columns, rows)).toEqual([
+      "ASM",
+      "RSM",
+    ]);
+  });
+
+  it("normalizes array and string values cleanly", () => {
+    expect(normalizeSelectedFilterValues([" ASM ", ""])).toEqual(["ASM"]);
+    expect(normalizeSelectedFilterValues("ASM, RSM")).toEqual(["ASM", "RSM"]);
+    expect(normalizeSelectedFilterValues(undefined)).toEqual([]);
   });
 });

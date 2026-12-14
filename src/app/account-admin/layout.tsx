@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { MasterShell } from "@/components/shell/master-shell";
-import { ProtectedRoute } from "@/components/auth/protected-route";
+import { ProtectedShell } from "@/components/shell/protected-shell";
 import { accountAdminNav } from "@/lib/nav/nav";
 import { useAuth } from "@/lib/auth/auth-context";
 import { authService } from "@/lib/api/auth-service";
@@ -14,8 +13,7 @@ export default function AccountAdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
   const fallbackName = user?.email?.split("@")[0] || "Account Admin";
   const [chip, setChip] = useState<{ name: string; role: string }>({
@@ -49,23 +47,17 @@ export default function AccountAdminLayout({
     };
   }, []);
 
-  async function handleLogout() {
-    await logout();
-    router.replace("/login");
-  }
-
   return (
-    <ProtectedRoute>
+    <ProtectedShell>
       <MasterShell
         sections={accountAdminNav}
         brandTag="Account Admin"
         homeHref="/account-admin/projects"
         notificationsHref="/account-admin/notifications"
         user={chip}
-        onLogout={handleLogout}
       >
         {children}
       </MasterShell>
-    </ProtectedRoute>
+    </ProtectedShell>
   );
 }
