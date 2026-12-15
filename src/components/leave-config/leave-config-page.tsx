@@ -51,9 +51,12 @@ import {
   type LeaveYear,
   type UdfSchemaField,
 } from "@/lib/api";
+import { hasLeaveAutoApprovalFallback } from "@/lib/api/leave-config-service";
 import { projectUsersService } from "@/lib/api/project-users-service";
 import { projectAdminBase } from "@/lib/nav/nav";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
+import { ApprovalWindowEditor } from "@/components/approval/approval-window-editor";
+import { MonthlyApprovalHierarchy } from "@/components/approval/monthly-approval-hierarchy";
 import { ResubmissionAttemptsField } from "@/components/approval/resubmission-attempts-field";
 import { resubmissionAttemptsError } from "@/lib/approval/resubmission-attempts";
 import { validateRejectionReasons } from "@/lib/approval/rejection-reasons";
@@ -61,6 +64,7 @@ import { LeavePolicyAutoApprovalEditor } from "./leave-policy-auto-approval-edit
 import type { LeavePolicyAutoApprovalInput } from "@/lib/api/leave-config-service";
 import { SectionHeader, ToggleRow } from "./leave-config-controls";
 import { ApiError } from "@/lib/api/api-client";
+import { approvalWindowValidationError, configuredApprovalWindowMode, type ApprovalWindowSettings } from "@/lib/api/approval-window";
 
 interface LeaveConfigPageProps {
   projectId: string;
@@ -301,6 +305,10 @@ function validateConfig(config: LeaveConfigDocument): string[] {
     const shortCodes = new Set<string>();
     policy.leaveTypes.forEach((leaveType) => {
       const typeLabel = `${policyLabel} / ${leaveType.name || "Leave type"}`;
+      const workflow = leaveType.approvalWorkflow;
+      const monthlyApproval = configuredApprovalWindowMode(workflow.approvalWindowDraft, workflow.approvalWindow ?? policy.approvalWindow) === "Monthly";
+      const approvalWindowError = approvalWindowValidationError(workflow.approvalWindowDraft);
+      if (approvalWindowError) errors.push(`${typeLabel}: ${approvalWindowError}`);
       if (!leaveType.name.trim()) errors.push(`${typeLabel}: name is required.`);
       if (!/^[A-Z][A-Z0-9_]{0,9}$/.test(leaveType.shortCode)) {
         errors.push(`${typeLabel}: short code must be uppercase, start with a letter, and be 1-10 characters.`);
@@ -318,12 +326,12 @@ function validateConfig(config: LeaveConfigDocument): string[] {
           errors.push(`${typeLabel}: monthly auto-approval threshold must be a whole number from 0 to 31.`);
         }
         if (!policy.monthlyAutoApproval && autoRules.enabled
-          && (!leaveType.approvalWorkflow.isApprovalRequired || !leaveType.approvalWorkflow.levels.length)) {
+          && !hasLeaveAutoApprovalFallback(leaveType, policy.approvalWindow)) {
           errors.push(`${typeLabel}: auto-approval requires Approval Required and at least one approval level.`);
         }
       }
       if (leaveType._id && policy.monthlyAutoApproval?.enabledLeaveTypeIds.includes(leaveType._id)
-        && (!leaveType.approvalWorkflow.isApprovalRequired || !leaveType.approvalWorkflow.levels.length)) {
+        && !hasLeaveAutoApprovalFallback(leaveType, policy.approvalWindow)) {
         errors.push(`${typeLabel}: disable this type in Monthly Auto-Approval before removing its approval workflow.`);
       }
       if (leaveType.approvalWorkflow.isApprovalRequired) {
@@ -355,6 +363,13 @@ function validateConfig(config: LeaveConfigDocument): string[] {
       }
       if (leaveType.approvalWorkflow.levels.length > 10) {
         errors.push(`${typeLabel}: approval workflow can have at most 10 levels.`);
+      }
+      if (monthlyApproval && leaveType.approvalWorkflow.isApprovalRequired) {
+        const approvers = leaveType.approvalWorkflow.monthlyApprovalHierarchy
+          ?? leaveType.approvalWorkflow.levels.map((level) => level.approverRole);
+        if (!approvers.length || approvers.some((id) => !id.trim())) {
+          errors.push(`${typeLabel}: select a designation for each monthly level, with at least one level.`);
+        }
       }
       leaveType.approvalWorkflow.levels.forEach((level, index) => {
         if (level.takeOverFromPreviousLevel !== true) return;
@@ -1151,6 +1166,9 @@ export function LeaveConfigPage({
         <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <LeaveTypeEditor
           leaveType={currentType}
+          policyApprovalWindow={currentPolicy.approvalWindow}
+          approvalWindowPath={leaveConfigService.approvalWindowPath(projectId, currentPolicy._id, currentType._id)}
+          isNewPolicy={!currentPolicy._id}
           policyLeaveTypes={currentPolicy.leaveTypes}
           typeIndex={view.typeIndex}
           designations={designations}
@@ -2018,6 +2036,9 @@ function HolidayTable({
 
 function LeaveTypeEditor({
   leaveType,
+  policyApprovalWindow,
+  approvalWindowPath,
+  isNewPolicy,
   policyLeaveTypes,
   typeIndex,
   designations,
@@ -2027,6 +2048,9 @@ function LeaveTypeEditor({
   onChange,
 }: {
   leaveType: LeaveTypeConfig;
+  policyApprovalWindow?: ApprovalWindowSettings;
+  approvalWindowPath: string;
+  isNewPolicy: boolean;
   policyLeaveTypes: LeaveTypeConfig[];
   typeIndex: number;
   designations: Designation[];
@@ -2036,6 +2060,9 @@ function LeaveTypeEditor({
   onBack: () => void;
   onChange: (leaveType: LeaveTypeConfig) => void;
 }) {
+  const workflow = leaveType.approvalWorkflow;
+  const savedWindow = workflow.approvalWindow ?? policyApprovalWindow;
+  const monthlyApproval = configuredApprovalWindowMode(workflow.approvalWindowDraft, savedWindow) === "Monthly";
   const defaultApproverRole = designations[0]?.id ?? "";
   const leaveTypeMode = getLeaveTypeMode(leaveType);
   const isParentalLeave = isParentalLeaveMode(leaveTypeMode);
@@ -2856,9 +2883,9 @@ function LeaveTypeEditor({
       <section className="leave-section">
         <SectionHeader
           title="8. Approval Workflow"
-          description="Multi-level manager approval and auto action."
+          description={monthlyApproval ? "Select the approvers for each level." : "Multi-level manager approval and auto action."}
           action={
-            leaveType.approvalWorkflow.isApprovalRequired &&
+            !monthlyApproval && leaveType.approvalWorkflow.isApprovalRequired &&
             leaveType.approvalWorkflow.levels.length < 10 ? (
               <button
                 type="button"
@@ -2914,7 +2941,40 @@ function LeaveTypeEditor({
               }
             />
           )}
-          {leaveType.approvalWorkflow.isApprovalRequired && (
+          {workflow.isApprovalRequired && (
+            <div className="leave-subsection">
+              <div className="leave-subsection-heading">
+                <strong>Approval window</strong>
+              </div>
+              <ApprovalWindowEditor
+                key={`${approvalWindowPath}:${JSON.stringify(savedWindow)}`}
+                path={approvalWindowPath}
+                isNew={isNewPolicy}
+                inherited={!workflow.approvalWindow && Boolean(policyApprovalWindow)}
+                draft={workflow.approvalWindowDraft}
+                onChange={(draft) => patch({ approvalWorkflow: { ...workflow, approvalWindowDraft: draft } })}
+                validationError={showValidation ? approvalWindowValidationError(workflow.approvalWindowDraft) : undefined}
+                variant="leave"
+              />
+            </div>
+          )}
+          {leaveType.approvalWorkflow.isApprovalRequired && monthlyApproval && (
+            <MonthlyApprovalHierarchy
+              variant="leave"
+              approvers={leaveType.approvalWorkflow.monthlyApprovalHierarchy
+                ?? leaveType.approvalWorkflow.levels.map((level) => level.approverRole)}
+              designations={designations}
+              maxLevels={10}
+              error={showValidation && !leaveType.approvalWorkflow.monthlyApprovalHierarchy?.length
+                && (leaveType.approvalWorkflow.monthlyApprovalHierarchy !== undefined || !leaveType.approvalWorkflow.levels.length)
+                ? "Add at least one monthly approval level."
+                : undefined}
+              onChange={(approvers) => patch({
+                approvalWorkflow: { ...leaveType.approvalWorkflow, monthlyApprovalHierarchy: approvers },
+              })}
+            />
+          )}
+          {leaveType.approvalWorkflow.isApprovalRequired && !monthlyApproval && (
             <div className="leave-approval-list">
               {leaveType.approvalWorkflow.levels.map((level, index) => {
                 const levels = leaveType.approvalWorkflow.levels;

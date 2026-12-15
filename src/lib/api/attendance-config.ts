@@ -16,6 +16,7 @@ import { parseResubmissionAttempts } from "@/lib/approval/resubmission-attempts"
  */
 
 import { ApiError, apiClient } from "./api-client";
+import { approvalWindowSelection, configuredApprovalWindowMode, type ApprovalWindowDraft, type ApprovalWindowSelection, type ApprovalWindowSettings } from "./approval-window";
 import {
   emptyRejectionReasons,
   rejectionReasonsToDto,
@@ -137,6 +138,8 @@ export interface RegularizationReasonOptionDto {
 }
 
 export interface RegularizationConfigDto {
+  approvalWindow?: ApprovalWindowSettings;
+  approvalWindowSelection?: ApprovalWindowSelection;
   maximumResubmissionAttempts?: number;
   isEnabled: boolean;
   windowType: RegWindowType;
@@ -148,6 +151,7 @@ export interface RegularizationConfigDto {
   isApprovalFlowEnabled: boolean;
   notifyApproverOnRoute?: boolean;
   approvalHierarchy: string[];
+  monthlyApprovalHierarchy?: string[];
   reasonOptions?: RegularizationReasonOptionDto[];
   /** Legacy project-wide rule; ignored once approvalLevelAutoActions is present. */
   autoRejectRules?: string | AutoRejectRulesDto;
@@ -272,6 +276,9 @@ export interface RegularizationReasonOptionForm extends RegularizationReasonOpti
 }
 
 export interface AttendanceConfigForm {
+  regApprovalWindowDraft?: ApprovalWindowDraft;
+  regApprovalWindowSaved?: ApprovalWindowSettings;
+  regMonthlyApprovalHierarchy?: string[];
   id?: string;
   name: string;
   applicableDesignations: string[];
@@ -725,6 +732,8 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
     regMaxRequestCount: reg?.maxRequestsLimit ?? DEFAULT_CONFIG_FORM.regMaxRequestCount,
     regApprovalEnabled: reg?.isApprovalFlowEnabled ?? DEFAULT_CONFIG_FORM.regApprovalEnabled,
     regNotifyApproverOnRoute: Boolean(reg?.notifyApproverOnRoute),
+    regApprovalWindowSaved: reg?.approvalWindow,
+    regMonthlyApprovalHierarchy: reg?.monthlyApprovalHierarchy?.map(String),
     approvalLevels: approvalLevels.levels,
     regReasonOptions: mapReasonOptionsToForm(reg?.reasonOptions),
     regAutoActionsFromLegacy: approvalLevels.fromLegacy,
@@ -816,6 +825,9 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
     isAutoCheckOutEnabled: form.autoCheckoutEnabled,
     autoCheckOutTime: form.autoCheckoutTime,
     regularization: {
+      ...(form.regularizationEnabled && form.regApprovalEnabled && form.regApprovalWindowDraft && {
+        approvalWindowSelection: approvalWindowSelection(form.regApprovalWindowDraft),
+      }),
       isEnabled: form.regularizationEnabled,
       maximumResubmissionAttempts: parseResubmissionAttempts(form.regMaximumResubmissionAttempts),
       windowType: form.regWindowType,
@@ -827,6 +839,10 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
       isApprovalFlowEnabled: form.regApprovalEnabled,
       notifyApproverOnRoute: form.regNotifyApproverOnRoute,
       ...approvalLevelsToDto(form.approvalLevels),
+      ...(form.regMonthlyApprovalHierarchy !== undefined ||
+        (form.regApprovalEnabled && configuredApprovalWindowMode(form.regApprovalWindowDraft, form.regApprovalWindowSaved) === "Monthly")
+        ? { monthlyApprovalHierarchy: form.regMonthlyApprovalHierarchy ?? form.approvalLevels.map((level) => level.designationId) }
+        : {}),
       reasonOptions: mapReasonOptionsToDto(form.regReasonOptions),
       rejectionReasons: rejectionReasonsToDto(form.rejectionReasons),
     },
@@ -871,6 +887,9 @@ function delay(ms = 400): Promise<void> {
 // ─────────────────────────────────────────────────────────────
 
 export const attendanceConfigService = {
+  approvalWindowPath(projectId: string, configId?: string): string {
+    return configId ? `${BASE}/${configId}/approval-window` : `${BASE}/project/${projectId}/approval-window`;
+  },
   async list(projectId: string): Promise<AttendanceConfigDoc[]> {
     if (USE_MOCK_API) {
       await delay(250);
