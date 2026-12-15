@@ -1,0 +1,177 @@
+.editor {
+  --window-accent: var(--leave-blue, var(--color-primary));
+  --window-accent-soft: var(--leave-blue-soft, var(--color-primary-pale));
+  --window-border: var(--leave-border, var(--color-border));
+  --window-surface: var(--leave-surface, var(--color-surface));
+  --window-preview: var(--leave-surface-soft, var(--color-surface-2));
+  --window-text: var(--leave-navy, var(--color-text-primary));
+  --window-help: color-mix(in srgb, var(--window-text) 63%, var(--window-surface));
+  --window-error: var(--leave-red, var(--color-danger));
+
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.settings {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.modeOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.modeOption {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--window-border);
+  border-radius: 999px;
+  background: var(--window-surface);
+  color: var(--window-text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modeOption:hover:has(input:enabled),
+.modeOption:has(input:checked) {
+  border-color: var(--window-accent);
+  background: var(--window-accent-soft);
+  color: var(--window-accent);
+}
+
+.modeOption:has(input:focus-visible) {
+  outline: 2px solid var(--window-accent);
+  outline-offset: 2px;
+}
+
+.modeOption:has(input:disabled) {
+  cursor: default;
+}
+
+.dayFields {
+  display: grid;
+  gap: 10px 12px;
+  margin-top: 4px;
+}
+
+.customStart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.editor .dayFields > label {
+  min-width: 0;
+  margin: 0;
+}
+
+.editor .dayFields input[aria-invalid="true"] {
+  border-color: var(--window-error);
+}
+
+.help,
+.error,
+.editor .previewNote {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.help,
+.editor .previewNote {
+  color: var(--window-help, #64748b);
+}
+
+.error {
+  color: var(--window-error, var(--orca-brand-4));
+}
+
+.preview {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--window-border);
+  border-radius: 8px;
+  background: var(--window-preview);
+}
+
+.editor .previewTitle {
+  margin: 0;
+  color: var(--window-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.previewDates {
+  display: grid;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.previewDates > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.editor .previewDates dt {
+  color: var(--window-help);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.editor .previewDates dd {
+  margin: 0;
+  color: var(--window-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.editor .previewNote {
+  padding-top: 8px;
+  border-top: 1px solid var(--window-border);
+}
+
+@container (min-width: 380px) {
+  .dayFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .previewDates {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .previewDates > div {
+    display: grid;
+    justify-content: start;
+  }
+}
+
+.hierarchy {
+  display: grid;
+  gap: 8px;
+}
+
+.hierarchyTitle {
+  margin: 0 0 2px;
+  color: var(--leave-navy, var(--color-text-primary));
+  font-size: 12px;
+  font-weight: 700;
+}

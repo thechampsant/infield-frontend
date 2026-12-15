@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils/cn";
 import {
   canApprove,
   canReject,
+  canSelectForBulk,
   inboxService,
+  isApprovalWindowClosed,
   isPending,
   type AttachmentItem,
   type InboxItemDetails,
@@ -16,11 +18,13 @@ import { DetailFields } from "./detail-fields";
 import { inboxSubmissionFields } from "@/lib/inbox-resubmission";
 import { TriCheckbox } from "./tri-checkbox";
 import { formatDate, initials, statusClass, statusLabel, timeAgo } from "./inbox-format";
+import { formatApprovalCutoff } from "@/lib/api/approval-window";
 
 const ASSIGNED_COLSPAN = 10;
 
 export function AssignedRow({
   item,
+  now,
   selected,
   onToggleSelect,
   expanded,
@@ -30,6 +34,7 @@ export function AssignedRow({
   onOpenAttachment,
 }: {
   item: InboxItemWithMetadata;
+  now: number;
   selected: boolean;
   onToggleSelect: () => void;
   expanded: boolean;
@@ -63,8 +68,12 @@ export function AssignedRow({
     };
   }, [expanded, details, item.inboxItemId]);
 
-  const showApprove = pending && canApprove(item);
-  const showReject = pending && canReject(item);
+  const showApprove = pending && canApprove(item, now);
+  const showReject = pending && canReject(item, now);
+  const closed = pending && isApprovalWindowClosed(item, now);
+  const cutoff = item.monthlyApprovalCutoffAt ? `${formatApprovalCutoff(item.monthlyApprovalCutoffAt)} IST` : undefined;
+  const fields = inboxSubmissionFields(meta.fields ?? [], item.moduleData);
+  const detailsFields = cutoff ? [...fields, { label: "Approval cutoff", value: cutoff }] : fields;
 
   return (
     <>
@@ -77,7 +86,7 @@ export function AssignedRow({
         onClick={onToggleExpand}
       >
         <td onClick={(e) => e.stopPropagation()}>
-          {pending && (
+          {canSelectForBulk(item, now) && (
             <TriCheckbox
               state={selected ? "checked" : "unchecked"}
               onToggle={onToggleSelect}
@@ -102,6 +111,8 @@ export function AssignedRow({
           <span className={`ibx-status ${statusClass(item.currentStatus)}`}>
             {statusLabel(item.currentStatus)}
           </span>
+          {cutoff && <div className="ibx-age mt-1">Cutoff {cutoff}</div>}
+          {closed && <div className="ibx-age mt-1" role="status">Approval window closed</div>}
         </td>
         <td className="ibx-age">{timeAgo(item.submittedDate)}</td>
         <td onClick={(e) => e.stopPropagation()}>
@@ -147,7 +158,7 @@ export function AssignedRow({
               </div>
             ) : (
               <DetailFields
-                fields={inboxSubmissionFields(meta.fields ?? [], item.moduleData)}
+                fields={detailsFields}
                 attachments={details?.attachments}
                 onOpenAttachment={onOpenAttachment}
                 history={details?.approvalHistory}

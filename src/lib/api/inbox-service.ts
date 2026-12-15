@@ -139,7 +139,9 @@ export interface DisplayField {
 /** Computed action available to the current user for an item. */
 export interface AvailableAction {
   /** e.g. "approve", "reject", "send-back". */
-  action: string;
+  action?: string;
+  actionKey?: string;
+  enabled?: boolean;
   label?: string;
 }
 
@@ -154,6 +156,7 @@ export interface InboxItemWithMetadata {
   currentLevel: number;
   totalLevels: number;
   slaDeadline?: string;
+  monthlyApprovalCutoffAt?: string;
   slaStatus?: SlaStatus;
   escalationStatus?: string;
   moduleData: Record<string, unknown>;
@@ -223,6 +226,7 @@ export interface InboxItemDetails {
   currentLevel: number;
   totalLevels: number;
   slaDeadline?: string;
+  monthlyApprovalCutoffAt?: string;
   slaStatus?: SlaStatus;
   moduleData: Record<string, unknown>;
   displayMetadata: DisplayMetadata;
@@ -262,12 +266,28 @@ export function isPending(status: WorkflowStatus): boolean {
   return status === "Pending_Approval";
 }
 
-export function canApprove(item: { availableActions: AvailableAction[] }): boolean {
-  return item.availableActions.some((a) => a.action === "approve");
+type ApprovalActions = Pick<InboxItemWithMetadata, "availableActions" | "monthlyApprovalCutoffAt">;
+
+export function isApprovalWindowClosed(item: Pick<InboxItemWithMetadata, "monthlyApprovalCutoffAt">, now = Date.now()): boolean {
+  return Boolean(item.monthlyApprovalCutoffAt && Date.parse(item.monthlyApprovalCutoffAt) <= now);
 }
 
-export function canReject(item: { availableActions: AvailableAction[] }): boolean {
-  return item.availableActions.some((a) => a.action === "reject");
+function canDecide(item: ApprovalActions, action: "approve" | "reject", now?: number): boolean {
+  return !isApprovalWindowClosed(item, now) &&
+    item.availableActions.some((entry) => (entry.action ?? entry.actionKey) === action && entry.enabled !== false);
+}
+
+export function canApprove(item: ApprovalActions, now?: number): boolean {
+  return canDecide(item, "approve", now);
+}
+
+export function canReject(item: ApprovalActions, now?: number): boolean {
+  return canDecide(item, "reject", now);
+}
+
+export function canSelectForBulk(item: InboxItemWithMetadata, now?: number): boolean {
+  return isPending(item.currentStatus)
+    && (!item.monthlyApprovalCutoffAt || canApprove(item, now) || canReject(item, now));
 }
 
 function buildQuery(query: InboxQuery): string {
