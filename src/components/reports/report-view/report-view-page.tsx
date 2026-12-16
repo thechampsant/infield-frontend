@@ -106,6 +106,7 @@ export function ReportViewPage({
   const [fromDate, setFromDate] = useState(defaultDateRange.fromDate);
   const [toDate, setToDate] = useState(defaultDateRange.toDate);
   const [activePreset, setActivePreset] = useState<ReportDatePresetId | null>(null);
+  const showDateRange = config?.primarySource?.sourceKey !== "HAVELLS_LEAVE_BALANCE";
 
   // Export visibility belongs only to this visit, never to a historical job.
   const [exportVisitId] = useState(createReportExportVisitId);
@@ -234,8 +235,8 @@ export function ReportViewPage({
               filters: effectiveFilters,
               page: requestedPage,
               pageSize,
-              fromDate: effectiveFromDate,
-              toDate: effectiveToDate,
+              fromDate: showDateRange ? fromDate || undefined : undefined,
+              toDate: showDateRange ? toDate || undefined : undefined,
             });
         clearTimeout(timeout);
         setLoadError(null);
@@ -294,7 +295,7 @@ export function ReportViewPage({
         setLoadingData(false);
       }
     },
-    [config, reportId, filterValues, page, pageSize, fromDate, toDate, projectCode, contextProjectId, exportSessionKey],
+    [config, reportId, filterValues, page, pageSize, fromDate, toDate, showDateRange, projectCode, contextProjectId, exportSessionKey],
   );
 
   // Handle export — enqueue a job; session poll + banner handle the rest
@@ -316,11 +317,11 @@ export function ReportViewPage({
       reportId,
       filters: effectiveFilters,
       format: config.outputSettings?.fileFormat || "xls",
-      fromDate: effectiveFromDate,
-      toDate: effectiveToDate,
+      fromDate: showDateRange ? fromDate || undefined : undefined,
+      toDate: showDateRange ? toDate || undefined : undefined,
       estimatedTotal: totalCount > 0 ? totalCount : undefined,
     });
-  }, [config, reportId, filterValues, fromDate, toDate, loadedQuery, exportProjectId, exportSessionKey, totalCount]);
+  }, [config, reportId, filterValues, fromDate, toDate, showDateRange, exportProjectId, exportSessionKey, totalCount]);
 
   const handleDownloadReady = useCallback(() => {
     if (!exportSessionKey) return;
@@ -411,7 +412,7 @@ export function ReportViewPage({
         </p>
       ) : null}
 
-      <section className="mb-4 rounded-lg border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
+      {showDateRange && <section className="mb-4 rounded-lg border border-[#dde6f0] bg-white p-4 shadow-[0_2px_8px_rgba(30,95,168,0.08)]">
         <div className="mb-3 flex items-center gap-2">
           <CalendarDays className="h-4 w-4 text-[#1e5fa8]" />
           <h3 className="text-sm font-bold text-[#0c1929]">Date Range</h3>
@@ -473,7 +474,7 @@ export function ReportViewPage({
             </button>
           )}
         </div>
-      </section>
+      </section>}
 
       {/* Filters */}
       {config.filters && config.filters.length > 0 && (

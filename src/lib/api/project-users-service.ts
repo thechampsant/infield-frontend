@@ -602,20 +602,25 @@ export const projectUsersService = {
   },
 
   /** Soft-delete a field user (sets isActive=false). */
-  async delete(userId: string): Promise<void> {
-    await apiClient.delete(`${BASE}/${encodeURIComponent(userId)}`);
+  async delete(userId: string, dateOfExit?: string): Promise<void> {
+    const query = dateOfExit ? `?${new URLSearchParams({ dateOfExit })}` : "";
+    await apiClient.delete(`${BASE}/${encodeURIComponent(userId)}${query}`);
+  },
+
+  async correctDateOfLeaving(userId: string, dateOfExit: string): Promise<void> {
+    await apiClient.patch(`${BASE}/${encodeURIComponent(userId)}/date-of-leaving`, { dateOfExit });
   },
 
   /** Read-only: pending requests that block or are affected by deactivating this user. */
   async getDeactivationImpact(userId: string): Promise<UserDeactivationImpact> {
-    const res = await apiClient.get<Partial<UserDeactivationImpact>>(
+    const res = await apiClient.get<Partial<UserDeactivationImpact> & { approvalPending?: { total?: number } }>(
       `${BASE}/${encodeURIComponent(userId)}/deactivation-impact`,
     );
     return {
       canDeactivate: res?.canDeactivate !== false,
       code: res?.code ?? null,
       message: res?.message ?? null,
-      approvalPendingTotal: Number((res as any)?.approvalPending?.total ?? 0),
+      approvalPendingTotal: Number(res?.approvalPending?.total ?? 0),
     };
   },
 
