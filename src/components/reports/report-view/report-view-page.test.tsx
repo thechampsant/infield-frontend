@@ -304,7 +304,7 @@ describe("web report default selection and explicit actions", () => {
     expect(button(tree, "Export").props.disabled).toBe(false);
   });
 
-  it("hides Date Range when no date filter is configured and omits date bounds on Load", async () => {
+  it("shows Date Range and applies the selected date bounds without a configured date filter", async () => {
     vi.mocked(reportConfigService.getConfig).mockResolvedValue({
       projectId: "project-17",
       reportName: "No Date Filter Report",
@@ -326,13 +326,13 @@ describe("web report default selection and explicit actions", () => {
     hooks.effects.forEach((effect) => effect());
     await Promise.resolve();
     const tree = render();
-    expect(dateInputs(tree)).toHaveLength(0);
+    expect(dateInputs(tree)).toHaveLength(2);
     await button(tree, "Load").props.onClick!();
     expect(reportConfigService.executeReport).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         reportId: "report-1",
-        fromDate: undefined,
-        toDate: undefined,
+        fromDate: "2026-11-01",
+        toDate: "2026-11-05",
       }),
     );
   });
