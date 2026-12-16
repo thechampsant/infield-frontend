@@ -142,6 +142,44 @@ describe("ReportDataTable", () => {
     expect(all.some((el) => el.type === "button" && el.props["aria-label"] === "Next page")).toBe(true);
   });
 
+  it("renders the API placeholder in an Exit Date column and formats a real date", () => {
+    const tree = ReportDataTable({
+      columns: [{
+        fieldKey: "userMaster.dateOfExit",
+        sourceKey: "HAVELLS_LEAVE_BALANCE",
+        headerName: "Exit Date",
+        order: 1,
+        fieldType: "DATE",
+        formatter: { type: "date", timezone: "Asia/Kolkata" },
+      }],
+      data: [{ "Exit Date": "-" }, { "Exit Date": "Jun 25, 2026" }],
+      totalCount: 2,
+      page: 1,
+      pageSize: 50,
+      onPageChange: vi.fn(),
+    });
+
+    const cells = elements(tree).filter((el) => el.type === "td");
+    expect(cells.map(elementsText)).toEqual(["-", "Jun 25, 2026"]);
+  });
+
+  it("formats only the Havells regularization summary counts as whole numbers", () => {
+    const tree = ReportDataTable({
+      columns: [
+        { fieldKey: "requests", sourceKey: "HAVELLS_REGULARIZATION_SUMMARY", headerName: "Requested", order: 1, fieldType: "NUM" },
+        { fieldKey: "approved", sourceKey: "HAVELLS_REGULARIZATION_SUMMARY", headerName: "Approved", order: 2, fieldType: "NUM" },
+        { fieldKey: "requests", sourceKey: "LEAVE_REQUESTS", headerName: "Other Requests", order: 3, fieldType: "NUM" },
+      ],
+      data: [{ Requested: 3, Approved: "0", "Other Requests": 3 }],
+      totalCount: 1,
+      page: 1,
+      pageSize: 50,
+      onPageChange: vi.fn(),
+    });
+
+    expect(elements(tree).filter((el) => el.type === "td").map(elementsText)).toEqual(["3", "0", "3.00"]);
+  });
+
   it("opens an in-app image preview modal when clicking an image field", () => {
     let tree = renderTable(2, 1);
     const previewBtn = elements(tree).find(

@@ -8,7 +8,9 @@ interface ActionButtonsProps {
   entityType: string;
   entityId: string;
   projectId: string;
-  onEdit: () => void;
+  onEdit?: () => void;
+  editLabel?: string;
+  canDeactivate?: boolean;
   onAudit: () => void;
   onRefresh: () => void;
   /** Return false when a failed deactivation has already been handled. */
@@ -25,6 +27,8 @@ interface ActionButtonsProps {
 export function ActionButtons({
   status,
   onEdit,
+  editLabel = "Edit",
+  canDeactivate = true,
   onAudit,
   onRefresh,
   onDeactivate,
@@ -48,12 +52,12 @@ export function ActionButtons({
 
   return (
     <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-      <ActionBtn title="Edit" onClick={onEdit}>
+      {onEdit && <ActionBtn title={editLabel} onClick={onEdit}>
         <Pencil size={14} />
-      </ActionBtn>
+      </ActionBtn>}
 
       {status === "active" ? (
-        <ActionBtn title="Deactivate" variant="danger" onClick={handleDeactivate}>
+        canDeactivate && <ActionBtn title="Deactivate" variant="danger" onClick={handleDeactivate}>
           <XCircle size={14} />
         </ActionBtn>
       ) : (

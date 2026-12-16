@@ -399,7 +399,7 @@ export function SectionBaseDataset({
       )}
 
       {/* Date Filter Field */}
-      <div className="border-t border-gray-100 pt-4">
+      {primarySourceKey !== "HAVELLS_LEAVE_BALANCE" && primarySourceKey !== "HAVELLS_REGULARIZATION_SUMMARY" && <div className="border-t border-gray-100 pt-4">
         <div className="w-full md:w-1/2">
           <label className="mb-1 block text-sm font-medium text-gray-700">
             Date Range Filter Field
@@ -429,7 +429,7 @@ export function SectionBaseDataset({
             ))}
           </select>
         </div>
-      </div>
+      </div>}
 
       {/* Data Scope */}
       <div className="border-t border-gray-100 pt-4">

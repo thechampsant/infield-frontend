@@ -15,9 +15,10 @@ export const DEACTIVATION_BLOCKED_CODES = new Set([
 export async function deactivateProjectUser(
   userId: string,
   onBlocked: (message: string) => void,
+  dateOfExit?: string,
 ): Promise<boolean> {
   try {
-    await projectUsersService.delete(userId);
+    await projectUsersService.delete(userId, dateOfExit);
     return true;
   } catch (error) {
     const code = error instanceof ApiError

@@ -110,6 +110,7 @@ function elementsText(node: ReactNode): string {
 async function mount(
   projectCode = props.projectCode,
   directOrBehaviour: boolean | "direct" | "load-then-export" | "both" = false,
+  sourceKey = "ATTENDANCE",
 ) {
   const exportBehaviour =
     typeof directOrBehaviour === "string"
@@ -120,7 +121,7 @@ async function mount(
   vi.mocked(reportConfigService.getConfig).mockResolvedValue({
     projectId: "project-17",
     reportName: "Test report",
-    primarySource: { sourceKey: "ATTENDANCE", collectionName: "attendance" },
+    primarySource: { sourceKey, collectionName: "attendance" },
     accessRoles: [], dataScope: {}, status: "published",
     selectedColumns: [], calculatedFields: [],
     filters: [
@@ -172,6 +173,16 @@ describe("web report default selection and explicit actions", () => {
     vi.setSystemTime(new Date("2026-12-01T06:00:00Z"));
     expect(dateInputs(await mount()).map((input) => input.props.value)).toEqual(["2026-12-01", "2026-12-01"]);
     expectNoExecution();
+  });
+
+  it("loads current Havells leave balances without a date range", async () => {
+    const tree = await mount("PRJ-000010", false, "HAVELLS_LEAVE_BALANCE");
+    expect(dateInputs(tree)).toHaveLength(0);
+    await button(tree, "Load").props.onClick?.();
+    expect(reportConfigService.executeReport).toHaveBeenCalledWith(expect.objectContaining({
+      fromDate: undefined,
+      toDate: undefined,
+    }));
   });
 
   it("retains manual edits and loads them only after Load", async () => {

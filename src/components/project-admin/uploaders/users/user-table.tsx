@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Users, CheckCircle, XCircle } from "lucide-react";
 import {
   DataTable,
@@ -19,6 +19,10 @@ import {
 import { reactivateProjectUser } from "@/lib/project-admin/user-reactivation";
 import { deactivateProjectUser } from "@/lib/project-admin/user-deactivation";
 import { DeactivateUserModal } from "./deactivate-user-modal";
+import { Modal } from "@/components/project-admin/shared/modal";
+import { useAuth } from "@/lib/auth/auth-context";
+import { hasPermission } from "@/lib/auth/permissions";
+import { formatApiError } from "@/lib/api";
 import type {
   ProjectUser,
   UDFField,
@@ -68,30 +72,58 @@ export function UserTable({
   const [editId, setEditId] = useState<string | null>(null);
   const [auditId, setAuditId] = useState<string | null>(null);
   const [reactivationError, setReactivationError] = useState<string | null>(null);
+  const { user: viewer } = useAuth();
+  const canCorrectExit = hasPermission(viewer, "user:update");
+  const canDeactivate = hasPermission(viewer, "user:delete");
+  const [exitCorrection, setExitCorrection] = useState<{
+    userId: string;
+    date: string;
+    error?: string;
+    saving?: boolean;
+  } | null>(null);
   const [deactivateDialog, setDeactivateDialog] = useState<{
+    userId: string;
+    date: string;
     loading: boolean;
     impact: UserDeactivationImpact | null;
+    saving?: boolean;
+    error?: string;
   } | null>(null);
-  const deactivateDecision = useRef<((proceed: boolean) => void) | null>(null);
 
-  /** Shows what deactivating does to pending requests; resolves true to go ahead. */
-  const confirmDeactivate = (userId: string): Promise<boolean> => {
+  const openDeactivation = (userId: string, date: string) => {
     setReactivationError(null);
-    setDeactivateDialog({ loading: true, impact: null });
+    setDeactivateDialog({ userId, date, loading: true, impact: null });
     projectUsersService
       .getDeactivationImpact(userId)
-      .then((impact) => setDeactivateDialog((prev) => (prev ? { loading: false, impact } : prev)))
+      .then((impact) => setDeactivateDialog((prev) => prev?.userId === userId ? { ...prev, loading: false, impact } : prev))
       // The server still refuses a blocked deactivation; fall back to the plain confirm.
-      .catch(() => setDeactivateDialog((prev) => (prev ? { loading: false, impact: null } : prev)));
-    return new Promise<boolean>((resolve) => {
-      deactivateDecision.current = resolve;
-    });
+      .catch(() => setDeactivateDialog((prev) => prev?.userId === userId ? { ...prev, loading: false } : prev));
   };
 
-  const closeDeactivateDialog = (proceed: boolean) => {
-    deactivateDecision.current?.(proceed);
-    deactivateDecision.current = null;
-    setDeactivateDialog(null);
+  const submitDeactivation = async () => {
+    if (!deactivateDialog || deactivateDialog.saving) return;
+    setDeactivateDialog({ ...deactivateDialog, saving: true, error: undefined });
+    const showError = (error: string) => setDeactivateDialog((prev) => prev && { ...prev, saving: false, error });
+    try {
+      if (await deactivateProjectUser(deactivateDialog.userId, showError, deactivateDialog.date || undefined)) {
+        setDeactivateDialog(null);
+        onRefresh();
+      }
+    } catch (error) {
+      showError(formatApiError(error, "Could not deactivate user."));
+    }
+  };
+
+  const saveExitCorrection = async () => {
+    if (!exitCorrection?.date || exitCorrection.saving) return;
+    setExitCorrection({ ...exitCorrection, saving: true, error: undefined });
+    try {
+      await projectUsersService.correctDateOfLeaving(exitCorrection.userId, exitCorrection.date);
+      setExitCorrection(null);
+      onRefresh();
+    } catch (error) {
+      setExitCorrection({ ...exitCorrection, error: formatApiError(error, "Could not update Date of Leaving.") });
+    }
   };
 
   const total = activeCount + inactiveCount;
@@ -199,13 +231,15 @@ export function UserTable({
             entityType="users"
             entityId={u.backendId || u.id}
             projectId={projectId}
-            onEdit={() => setEditId(u.backendId || u.id)}
+            onEdit={u.status === "active" ? () => setEditId(u.backendId || u.id)
+              : canCorrectExit ? () => setExitCorrection({ userId: u.backendId || u.id, date: u.doe }) : undefined}
+            editLabel={u.status === "active" ? "Edit" : "Correct Date of Leaving"}
+            canDeactivate={canDeactivate}
             onAudit={() => setAuditId(u.backendId || u.id)}
             onRefresh={onRefresh}
-            onBeforeDeactivate={() => confirmDeactivate(u.backendId || u.id)}
-            onDeactivate={async () => {
-              setReactivationError(null);
-              return deactivateProjectUser(u.backendId || u.id, setReactivationError);
+            onBeforeDeactivate={async () => {
+              openDeactivation(u.backendId || u.id, u.doe);
+              return false;
             }}
             onReactivate={async () => {
               setReactivationError(null);
@@ -254,9 +288,30 @@ export function UserTable({
         open={deactivateDialog !== null}
         loading={deactivateDialog?.loading ?? false}
         impact={deactivateDialog?.impact ?? null}
-        onCancel={() => closeDeactivateDialog(false)}
-        onConfirm={() => closeDeactivateDialog(true)}
+        dateOfExit={deactivateDialog?.date ?? ""}
+        onDateOfExitChange={(date) => setDeactivateDialog((prev) => prev && { ...prev, date })}
+        submitting={deactivateDialog?.saving}
+        error={deactivateDialog?.error}
+        onCancel={() => { if (!deactivateDialog?.saving) setDeactivateDialog(null); }}
+        onConfirm={() => void submitDeactivation()}
       />
+
+      {exitCorrection && (
+        <Modal open title="Correct Date of Leaving" width={460}
+          onClose={() => { if (!exitCorrection.saving) setExitCorrection(null); }}
+          footer={<button type="button" className="btn btn-primary"
+            disabled={!exitCorrection.date || exitCorrection.saving} onClick={() => void saveExitCorrection()}>
+            {exitCorrection.saving ? "Saving…" : "Save"}
+          </button>}
+        >
+          <label style={{ display: "grid", gap: 6 }}>
+            Date of Leaving
+            <input type="date" className="form-input" value={exitCorrection.date} disabled={exitCorrection.saving}
+              onChange={(event) => setExitCorrection({ ...exitCorrection, date: event.target.value })} />
+          </label>
+          {exitCorrection.error && <p role="alert" style={{ color: "var(--red)" }}>{exitCorrection.error}</p>}
+        </Modal>
+      )}
 
       {reactivationError && (
         <div
