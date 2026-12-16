@@ -4,9 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils/cn";
 import {
   inboxService,
-  isPending,
+  canApprove,
+  canReject,
+  canSelectForBulk,
+  isApprovalWindowClosed,
   type AssignedToMeResponse,
   type AttachmentItem,
+  type BulkActionFailure,
   type InboxItemWithMetadata,
   type InboxQuery,
   type RaisedByMeResponse,
@@ -23,6 +27,7 @@ import { ApproveModal } from "./approve-modal";
 import { RejectModal, type RejectConfirmation } from "./reject-modal";
 import { formatDate } from "./inbox-format";
 import { formatApiError } from "@/lib/api/get-api-error-message";
+import { ApiError } from "@/lib/api/api-client";
 import { AttachmentLightbox } from "./attachment-lightbox";
 import { InboxEmpty } from "./inbox-empty";
 import { TriCheckbox, type CheckState } from "./tri-checkbox";
@@ -59,12 +64,14 @@ export function InboxView() {
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [now, setNow] = useState(() => Date.now());
 
   const [approveTarget, setApproveTarget] = useState<ActionTarget | null>(null);
   const [rejectTarget, setRejectTarget] = useState<ActionTarget | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [lightbox, setLightbox] = useState<AttachmentItem | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [bulkFailures, setBulkFailures] = useState<{ name: string; reason: string; id: string }[]>([]);
 
   const query: InboxQuery = useMemo(
     () => ({
@@ -118,6 +125,7 @@ export function InboxView() {
     setTab(next);
     setExpandedId(null);
     setSelected(new Set());
+    setBulkFailures([]);
   }
 
   function handleSort(by: SortBy) {
@@ -141,17 +149,32 @@ export function InboxView() {
   }
 
   // ── Selection (Assigned to Me, pending only) ──
+  useEffect(() => {
+    let nextCutoff = Infinity;
+    for (const item of assigned?.items ?? []) {
+      const cutoff = item.monthlyApprovalCutoffAt && Date.parse(item.monthlyApprovalCutoffAt);
+      if (cutoff && cutoff > now) nextCutoff = Math.min(nextCutoff, cutoff);
+    }
+    if (!Number.isFinite(nextCutoff)) return;
+    const timeout = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.max(0, Math.min(nextCutoff - Date.now(), 2_147_483_647)),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [assigned, now]);
+
   const selectablePending = useMemo(
-    () => (assigned?.items ?? []).filter((i) => isPending(i.currentStatus)),
-    [assigned],
+    () => (assigned?.items ?? []).filter((i) => canSelectForBulk(i, now)),
+    [assigned, now],
   );
+  const selectedPending = selectablePending.filter((item) => selected.has(item.inboxItemId));
   const selectableIds = useMemo(
     () => selectablePending.map((i) => i.inboxItemId),
     [selectablePending],
   );
 
   const selectAllState: CheckState = useMemo(() => {
-    if (selected.size === 0) return "unchecked";
+    if (!selectableIds.some((id) => selected.has(id))) return "unchecked";
     if (selectableIds.every((id) => selected.has(id))) return "checked";
     return "partial";
   }, [selected, selectableIds]);
@@ -179,6 +202,7 @@ export function InboxView() {
 
   // ── Action triggers ──
   function requestApprove(item: InboxItemWithMetadata) {
+    if (!canApprove(item)) return;
     setApproveTarget({
       mode: "single",
       id: item.inboxItemId,
@@ -187,6 +211,7 @@ export function InboxView() {
   }
 
   function requestReject(item: InboxItemWithMetadata) {
+    if (!canReject(item)) return;
     setRejectTarget({
       mode: "single",
       id: item.inboxItemId,
@@ -202,19 +227,45 @@ export function InboxView() {
   }
 
   function requestBulkApprove() {
-    if (selected.size === 0) {
+    const ids = selectedPending.filter((item) => !item.monthlyApprovalCutoffAt || canApprove(item)).map((item) => item.inboxItemId);
+    if (ids.length === 0) {
       setToast({ message: "Select requests first", type: "error" });
       return;
     }
-    setApproveTarget({ mode: "bulk", ids: [...selected] });
+    setBulkFailures([]);
+    setApproveTarget({ mode: "bulk", ids });
   }
 
   function requestBulkReject() {
-    if (selected.size === 0) {
+    const ids = selectedPending.filter((item) => !item.monthlyApprovalCutoffAt || canReject(item)).map((item) => item.inboxItemId);
+    if (ids.length === 0) {
       setToast({ message: "Select requests first", type: "error" });
       return;
     }
-    setRejectTarget({ mode: "bulk", ids: [...selected] });
+    setBulkFailures([]);
+    setRejectTarget({ mode: "bulk", ids });
+  }
+
+  function showMonthlyFailures(failed: BulkActionFailure[]) {
+    const failures = failed.flatMap(({ inboxItemId, reason }) => {
+      const item = assigned?.items.find((candidate) => candidate.inboxItemId === inboxItemId);
+      return item?.monthlyApprovalCutoffAt ? [{ id: inboxItemId, name: item.submittedBy.displayName, reason }] : [];
+    });
+    setBulkFailures(failures);
+  }
+
+  async function refreshAfterClosedWindow(target: ActionTarget, error: unknown) {
+    const item = target.mode === "single"
+      ? assigned?.items.find((candidate) => candidate.inboxItemId === target.id)
+      : undefined;
+    if (!(error instanceof ApiError && error.errorCode === "APPROVAL_WINDOW_CLOSED")
+      && !(item && isApprovalWindowClosed(item))) return false;
+    setApproveTarget(null);
+    setRejectTarget(null);
+    setToast({ message: "Approval window closed.", type: "error" });
+    await load().catch(() => undefined);
+    await refreshPending();
+    return true;
   }
 
   // ── Action handlers ──
@@ -228,6 +279,7 @@ export function InboxView() {
         setToast({ message: "Approved successfully", type: "success" });
       } else {
         const res = await inboxService.bulkApprove(approveTarget.ids, undefined, attachment);
+        showMonthlyFailures(res.failed);
         setToast({
           message:
             res.failed.length > 0
@@ -240,8 +292,10 @@ export function InboxView() {
       setSelected(new Set());
       await load();
       await refreshPending();
-    } catch {
-      setToast({ message: "Could not approve. Please try again.", type: "error" });
+    } catch (error) {
+      if (!await refreshAfterClosedWindow(approveTarget, error)) {
+        setToast({ message: formatApiError(error, "Could not approve. Please try again."), type: "error" });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -257,6 +311,7 @@ export function InboxView() {
         setToast({ message: "Rejected", type: "success" });
       } else {
         const res = await inboxService.bulkReject(rejectIds, remarks, attachment, rejectionReasonKey);
+        showMonthlyFailures(res.failed);
         const notDone = res.failed.length + skippedIds.length;
         setToast({
           message:
@@ -271,7 +326,9 @@ export function InboxView() {
       await load();
       await refreshPending();
     } catch (error) {
-      setToast({ message: formatApiError(error, "Could not reject. Please try again."), type: "error" });
+      if (!await refreshAfterClosedWindow(rejectTarget, error)) {
+        setToast({ message: formatApiError(error, "Could not reject. Please try again."), type: "error" });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -338,12 +395,23 @@ export function InboxView() {
         resultCount={resultCount}
       />
 
+      {tab === "assigned" && bulkFailures.length > 0 && (
+        <div role="status" className="my-3 flex items-start justify-between gap-3 rounded-md border border-[var(--if2-border)] bg-[var(--if2-surface)] p-3 text-sm">
+          <ul className="grid gap-1">
+            {bulkFailures.map(({ id, name, reason }) => (
+              <li key={id}><strong>{name}</strong> · {reason}</li>
+            ))}
+          </ul>
+          <button type="button" className="ibx-btn" onClick={() => setBulkFailures([])}>Dismiss</button>
+        </div>
+      )}
+
       {/* Bulk action bar — Assigned tab only, when something is selected */}
-      {tab === "assigned" && selected.size > 0 && (
+      {tab === "assigned" && selectedPending.length > 0 && (
         <BulkActionBar
           selectAllState={selectAllState}
           onToggleSelectAll={toggleSelectAll}
-          selectedCount={selected.size}
+          selectedCount={selectedPending.length}
           totalSelectable={selectableIds.length}
           onApprove={requestBulkApprove}
           onReject={requestBulkReject}
@@ -390,7 +458,8 @@ export function InboxView() {
                     <AssignedRow
                       key={item.inboxItemId}
                       item={item}
-                      selected={selected.has(item.inboxItemId)}
+                      selected={selected.has(item.inboxItemId) && canSelectForBulk(item, now)}
+                      now={now}
                       onToggleSelect={() => toggleSelect(item.inboxItemId)}
                       expanded={expandedId === item.inboxItemId}
                       onToggleExpand={() => toggleExpand(item.inboxItemId)}
