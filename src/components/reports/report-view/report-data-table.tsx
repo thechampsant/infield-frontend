@@ -138,26 +138,29 @@ function formatCellValue(
   const isLocationCol =
     fieldType === "LOCATION" || formatterType === "location";
 
-  // Null/missing/blank/empty array → dash
+  // Preserve the API's missing-value placeholder before applying column formatting.
   if (value === null || value === undefined) {
     return MISSING_CELL;
   }
-  if (typeof value === "string" && !value.trim()) {
+  if (typeof value === "string" && ["", "-"].includes(value.trim())) {
     return MISSING_CELL;
   }
   if (Array.isArray(value) && value.length === 0) {
     return MISSING_CELL;
   }
 
-  // Numeric → 2 decimal places
   if (isNumericCol) {
+    const isRegularizationCount =
+      column.sourceKey === "HAVELLS_REGULARIZATION_SUMMARY" &&
+      (column.fieldKey === "requests" || column.fieldKey === "approved");
+    const decimalPlaces = isRegularizationCount ? 0 : 2;
     if (typeof value === "number" && Number.isFinite(value)) {
-      return value.toFixed(2);
+      return value.toFixed(decimalPlaces);
     }
     if (typeof value === "string" && value.trim()) {
       const parsed = Number(value.trim());
       if (Number.isFinite(parsed)) {
-        return parsed.toFixed(2);
+        return parsed.toFixed(decimalPlaces);
       }
     }
   }
