@@ -14,17 +14,21 @@ import {
 } from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
 import type { ReportConfigDocument } from "@/lib/api/report-config-service";
-import { useProjectContext } from "@/lib/project-admin/project-context";
-import { useAuth } from "@/lib/auth/auth-context";
+import { useOptionalProjectContext } from "@/lib/project-admin/project-context";
+import { useOptionalAuth } from "@/lib/auth/auth-context";
+import { canManageReports } from "@/lib/auth/permissions";
 import {
   isReportFavoriteForUser,
+  isReportVisibleToUser,
   notifyReportsChanged,
 } from "@/lib/reports/report-nav-state";
 import { useOptionalReportsShell } from "../reports-shell";
 
 interface ReportListingPageProps {
-  accountCode: string;
-  projectCode: string;
+  accountCode?: string;
+  projectCode?: string;
+  baseUrl?: string;
+  projectId?: string;
 }
 
 type Tab = "all" | "favorites";
@@ -47,6 +51,7 @@ function ListingTabObserver({
 function ReportCard({
   report,
   isFavorite,
+  canManage,
   onFavoriteToggle,
   onClick,
   onEdit,
@@ -57,6 +62,7 @@ function ReportCard({
 }: {
   report: ReportConfigDocument;
   isFavorite: boolean;
+  canManage: boolean;
   onFavoriteToggle: (reportId: string) => void;
   onClick: (reportId: string) => void;
   onEdit: (reportId: string) => void;
@@ -141,64 +147,66 @@ function ReportCard({
           </button>
 
           {/* Kebab menu */}
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (isMenuOpen) {
-                  onMenuClose();
-                } else {
-                  onMenuOpen(reportId);
-                }
-              }}
-              className="rounded-md p-2 text-[#7a95b5] hover:bg-[#f7fafd]"
-              aria-label="More actions"
-            >
-              <MoreVertical className="h-5 w-5 text-gray-400" />
-            </button>
+          {canManage && (
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isMenuOpen) {
+                    onMenuClose();
+                  } else {
+                    onMenuOpen(reportId);
+                  }
+                }}
+                className="rounded-md p-2 text-[#7a95b5] hover:bg-[#f7fafd]"
+                aria-label="More actions"
+              >
+                <MoreVertical className="h-5 w-5 text-gray-400" />
+              </button>
 
-            {isMenuOpen && (
-              <div className="absolute right-0 top-full z-10 mt-1 w-40 rounded-lg border border-[#dde6f0] bg-white shadow-[0_8px_40px_rgba(30,95,168,0.18)]">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onMenuClose();
-                    onClick(reportId);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-t-lg px-3 py-2 text-sm text-[#3a5272] hover:bg-[#f7fafd]"
-                >
-                  <Eye className="h-4 w-4 text-gray-400" />
-                  View
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onMenuClose();
-                    onEdit(reportId);
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[#3a5272] hover:bg-[#f7fafd]"
-                >
-                  <Pencil className="h-4 w-4 text-gray-400" />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onMenuClose();
-                    onDelete(reportId);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-b-lg px-3 py-2 text-sm text-[#e8382d] hover:bg-[#fff0ef]"
-                >
-                  <Trash2 className="h-4 w-4 text-red-400" />
-                  Delete
-                </button>
-              </div>
-            )}
-          </div>
+              {isMenuOpen && (
+                <div className="absolute right-0 top-full z-10 mt-1 w-40 rounded-lg border border-[#dde6f0] bg-white shadow-[0_8px_40px_rgba(30,95,168,0.18)]">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMenuClose();
+                      onClick(reportId);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-t-lg px-3 py-2 text-sm text-[#3a5272] hover:bg-[#f7fafd]"
+                  >
+                    <Eye className="h-4 w-4 text-gray-400" />
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMenuClose();
+                      onEdit(reportId);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[#3a5272] hover:bg-[#f7fafd]"
+                  >
+                    <Pencil className="h-4 w-4 text-gray-400" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onMenuClose();
+                      onDelete(reportId);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-b-lg px-3 py-2 text-sm text-[#e8382d] hover:bg-[#fff0ef]"
+                  >
+                    <Trash2 className="h-4 w-4 text-red-400" />
+                    Delete
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </article>
@@ -208,12 +216,22 @@ function ReportCard({
 export function ReportListingPage({
   accountCode,
   projectCode,
+  baseUrl: baseUrlProp,
+  projectId: projectIdProp,
 }: ReportListingPageProps) {
   const router = useRouter();
-  const { projectId } = useProjectContext();
-  const { user } = useAuth();
+  const projectContext = useOptionalProjectContext();
+  const auth = useOptionalAuth();
+  const user = auth?.user ?? null;
   const reportsShell = useOptionalReportsShell();
-  const baseUrl = `/project-admin/${accountCode}/${projectCode}/reports`;
+  const projectId = projectIdProp || reportsShell?.projectId || projectContext?.projectId || user?.projectId || "";
+  const canManage = reportsShell ? reportsShell.canManage : canManageReports(user);
+  const baseUrl =
+    baseUrlProp ||
+    reportsShell?.baseUrl ||
+    (accountCode && projectCode
+      ? `/project-admin/${accountCode}/${projectCode}/reports`
+      : "/workspace/reports");
 
   const [reports, setReports] = useState<ReportConfigDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -249,12 +267,14 @@ export function ReportListingPage({
     };
   }, [projectId]);
 
-  const favoriteReports = reports.filter((r) =>
+  const visibleReports = reports.filter((r) => isReportVisibleToUser(r, user));
+
+  const favoriteReports = visibleReports.filter((r) =>
     isReportFavoriteForUser(r, user),
   );
 
   const filteredReports =
-    activeTab === "favorites" ? favoriteReports : reports;
+    activeTab === "favorites" ? favoriteReports : visibleReports;
 
   const handleTabSelect = useCallback(
     (tab: Tab) => {
@@ -339,14 +359,16 @@ export function ReportListingPage({
                 sources.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleNewReport}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1e5fa8] px-4 py-2 text-sm font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.18)] hover:bg-[#174d88]"
-            >
-              <Plus className="h-4 w-4" />
-              New Report
-            </button>
+            {canManage && (
+              <button
+                type="button"
+                onClick={handleNewReport}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#1e5fa8] px-4 py-2 text-sm font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.18)] hover:bg-[#174d88]"
+              >
+                <Plus className="h-4 w-4" />
+                New Report
+              </button>
+            )}
           </div>
 
           {/* Tabs */}
@@ -370,7 +392,7 @@ export function ReportListingPage({
                       : "bg-[#f0f4f8] text-[#3a5272]"
                   }`}
                 >
-                  {reports.length}
+                  {visibleReports.length}
                 </span>
               )}
             </button>
@@ -416,7 +438,9 @@ export function ReportListingPage({
           <p className="text-sm text-[#3a5272]">
             {activeTab === "favorites"
               ? "No favorite reports yet."
-              : "No reports found. Create your first report to get started."}
+              : canManage
+                ? "No reports found. Create your first report to get started."
+                : "No reports are currently assigned to your role."}
           </p>
         </div>
       ) : (
@@ -428,6 +452,7 @@ export function ReportListingPage({
                 key={reportId}
                 report={report}
                 isFavorite={isReportFavoriteForUser(report, user)}
+                canManage={canManage}
                 onFavoriteToggle={handleFavoriteToggle}
                 onClick={handleReportClick}
                 onEdit={handleEdit}

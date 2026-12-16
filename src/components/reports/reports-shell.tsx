@@ -13,11 +13,13 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
-import { useAuth } from "@/lib/auth/auth-context";
-import { useProjectContext } from "@/lib/project-admin/project-context";
+import { useOptionalAuth } from "@/lib/auth/auth-context";
+import { canManageReports } from "@/lib/auth/permissions";
+import { useOptionalProjectContext } from "@/lib/project-admin/project-context";
 import {
   getCachedReportTitle,
   isReportFavoriteForUser,
+  isReportVisibleToUser,
   setCachedReportTitle,
   subscribeReportTitleChanged,
   subscribeReportsChanged,
@@ -26,6 +28,8 @@ import { ReportsHeader, type ReportsHeaderTabCounts } from "./reports-header";
 
 export interface ReportsShellContextValue {
   baseUrl: string;
+  projectId: string;
+  canManage: boolean;
   headerActionsEl: HTMLDivElement | null;
   footerEl: HTMLDivElement | null;
   counts: ReportsHeaderTabCounts | null;
@@ -63,16 +67,27 @@ function ReportsTabObserver({
 export function ReportsShell({
   accountCode,
   projectCode,
+  baseUrl: baseUrlProp,
+  projectId: projectIdProp,
   children,
 }: {
-  accountCode: string;
-  projectCode: string;
+  accountCode?: string;
+  projectCode?: string;
+  baseUrl?: string;
+  projectId?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname() ?? "/";
-  const { projectId } = useProjectContext();
-  const { user } = useAuth();
-  const baseUrl = `/project-admin/${accountCode}/${projectCode}/reports`;
+  const projectContext = useOptionalProjectContext();
+  const auth = useOptionalAuth();
+  const user = auth?.user ?? null;
+  const projectId = projectIdProp || projectContext?.projectId || user?.projectId || "";
+  const canManage = canManageReports(user);
+  const baseUrl =
+    baseUrlProp ||
+    (accountCode && projectCode
+      ? `/project-admin/${accountCode}/${projectCode}/reports`
+      : "/workspace/reports");
 
   const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(
     null,
@@ -105,10 +120,13 @@ export function ReportsShell({
         .listConfigs(projectId)
         .then((configs) => {
           if (cancelled) return;
-          const favs = configs.filter((cfg) =>
+          const visible = configs.filter((cfg) =>
+            isReportVisibleToUser(cfg, user),
+          );
+          const favs = visible.filter((cfg) =>
             isReportFavoriteForUser(cfg, user),
           ).length;
-          setCounts({ all: configs.length, favorites: favs });
+          setCounts({ all: visible.length, favorites: favs });
         })
         .catch(() => {
           // Keep existing counts on transient failure
@@ -188,12 +206,14 @@ export function ReportsShell({
   const contextValue = useMemo<ReportsShellContextValue>(
     () => ({
       baseUrl,
+      projectId,
+      canManage,
       headerActionsEl,
       footerEl,
       counts,
       setStatusBadge,
     }),
-    [baseUrl, headerActionsEl, footerEl, counts],
+    [baseUrl, projectId, canManage, headerActionsEl, footerEl, counts],
   );
 
   return (
@@ -212,9 +232,10 @@ export function ReportsShell({
           activeTab={activeTab}
           activeReportLabel={activeReportTitle}
           counts={counts}
+          canManage={canManage}
           actionsSlotRef={setHeaderActionsEl}
           defaultActions={
-            !isNewRoute && !isEditRoute && !isViewRoute ? (
+            canManage && !isNewRoute && !isEditRoute && !isViewRoute ? (
               <Link
                 href={`${baseUrl}/new`}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5fa8] px-4 py-2 text-xs font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.2)] transition hover:bg-[#174d88]"

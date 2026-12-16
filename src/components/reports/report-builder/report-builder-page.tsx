@@ -974,7 +974,26 @@ export function ReportBuilderPage({
                   setSelectedColumns((current) => current.filter((column) => !fieldNames.has(column.fieldKey)));
                 }
               }}
-              onFieldsChange={setCalculatedFields}
+              onFieldsChange={(nextFields) => {
+                const existingFieldNames = new Set(
+                  calculatedFields.map((field) => field.fieldName),
+                );
+                const nextFieldNames = new Set(
+                  nextFields.map((field) => field.fieldName),
+                );
+
+                // Calculated fields are also stored in selectedColumns. Keep
+                // that list in sync so deleted or renamed fields cannot be
+                // saved and later reappear in the preview or export.
+                setSelectedColumns((current) =>
+                  current.filter(
+                    (column) =>
+                      !existingFieldNames.has(column.fieldKey) ||
+                      nextFieldNames.has(column.fieldKey),
+                  ),
+                );
+                setCalculatedFields(nextFields);
+              }}
               availableFieldKeys={[
                 ...visiblePrimaryFields.map((f) => ({
                   fieldKey: f.fieldKey,

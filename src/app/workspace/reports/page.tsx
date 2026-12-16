@@ -1,14 +1,7 @@
-import { LineChart } from "lucide-react";
-import { ComingSoonPanel } from "@/components/shell/coming-soon-panel";
+"use client";
+
+import { ReportListingPage } from "@/components/reports/report-listing/report-listing-page";
 
 export default function WorkspaceReportsPage() {
-  return (
-    <div className="stage">
-      <ComingSoonPanel
-        moduleName="Reports"
-        icon={LineChart}
-        description="Comprehensive reporting — standard templates, custom builder, filters, exports, and scheduled delivery in client-specific formats."
-      />
-    </div>
-  );
+  return <ReportListingPage baseUrl="/workspace/reports" />;
 }
