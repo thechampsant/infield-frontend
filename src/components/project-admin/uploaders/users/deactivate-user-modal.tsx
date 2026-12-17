@@ -15,6 +15,9 @@ export function DeactivateUserModal({
   loading,
   impact,
   submitting,
+  dateOfExit,
+  onDateOfExitChange,
+  error,
   onCancel,
   onConfirm,
 }: {
@@ -23,6 +26,9 @@ export function DeactivateUserModal({
   /** null when the impact could not be loaded; the plain confirm is shown instead. */
   impact: UserDeactivationImpact | null;
   submitting?: boolean;
+  dateOfExit: string;
+  onDateOfExitChange: (value: string) => void;
+  error?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -65,6 +71,19 @@ export function DeactivateUserModal({
       ) : (
         <PendingRequestNotice tone={blocked ? "danger" : "warning"} message={impact.message} />
       )}
+      {!blocked && !loading && (
+        <label style={{ display: "grid", gap: 6, marginTop: 16 }}>
+          Date of Leaving (optional)
+          <input
+            type="date"
+            className="form-input"
+            value={dateOfExit}
+            disabled={submitting}
+            onChange={(event) => onDateOfExitChange(event.target.value)}
+          />
+        </label>
+      )}
+      {error && <p role="alert" style={{ color: "var(--red)" }}>{error}</p>}
     </Modal>
   );
 }
