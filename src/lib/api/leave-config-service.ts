@@ -1,5 +1,6 @@
 import { parseResubmissionAttempts } from "@/lib/approval/resubmission-attempts";
 import { ApiError, apiClient } from "./api-client";
+import { approvalWindowSelection, configuredApprovalWindowMode, type ApprovalWindowDraft, type ApprovalWindowSelection, type ApprovalWindowSettings } from "./approval-window";
 import {
   emptyRejectionReasons,
   rejectionReasonsToDto,
@@ -107,9 +108,13 @@ export interface LeaveTypeConfig {
     allowGalleryUpload: boolean;
   };
   approvalWorkflow: {
+    approvalWindow?: ApprovalWindowSettings;
+    approvalWindowDraft?: ApprovalWindowDraft;
+    approvalWindowSelection?: ApprovalWindowSelection;
     isApprovalRequired: boolean;
     notifyApproverOnRoute?: boolean;
     levels: LeaveApprovalLevel[];
+    monthlyApprovalHierarchy?: string[];
     /** Manager rejection reasons; also used for this leave type's cancellation rejects. */
     rejectionReasons?: RejectionReasonsForm;
   };
@@ -174,6 +179,7 @@ export interface LeavePolicyAutoApproval extends LeavePolicyAutoApprovalInput {
 }
 
 export interface LeavePolicy {
+  approvalWindow?: ApprovalWindowSettings;
   [key: string]: unknown;
   maximumResubmissionAttempts?: number;
   /** Raw form input; excluded from API payloads. */
@@ -196,6 +202,15 @@ export interface LeaveConfigDocument {
   _id?: string;
   projectId: string;
   policies: LeavePolicy[];
+}
+
+export function hasLeaveAutoApprovalFallback(type: LeaveTypeConfig, policyWindow?: ApprovalWindowSettings): boolean {
+  const workflow = type.approvalWorkflow;
+  const monthly = configuredApprovalWindowMode(workflow.approvalWindowDraft, workflow.approvalWindow ?? policyWindow) === "Monthly";
+  const designations = monthly && workflow.monthlyApprovalHierarchy
+    ? workflow.monthlyApprovalHierarchy
+    : workflow.levels.map((level) => level.approverRole);
+  return workflow.isApprovalRequired && designations.length > 0 && designations.every((id) => Boolean(id.trim()));
 }
 
 export interface LeaveConfigResponse {
@@ -633,6 +648,12 @@ export function normalizeLeaveType(value: unknown): LeaveTypeConfig {
     approvalWorkflow: {
       isApprovalRequired: bool(approvalWorkflow.isApprovalRequired, true),
       notifyApproverOnRoute: bool(approvalWorkflow.notifyApproverOnRoute),
+      ...(approvalWorkflow.approvalWindow && typeof approvalWorkflow.approvalWindow === "object" ? {
+        approvalWindow: approvalWorkflow.approvalWindow as ApprovalWindowSettings,
+      } : {}),
+      ...(Array.isArray(approvalWorkflow.monthlyApprovalHierarchy) && {
+        monthlyApprovalHierarchy: approvalWorkflow.monthlyApprovalHierarchy.map((id) => text(id)),
+      }),
       rejectionReasons: rejectionReasonsToForm(approvalWorkflow.rejectionReasons),
       levels: normalizeLeaveTakeOver(levels.map((item, index) => {
         const level = record(item);
@@ -785,15 +806,21 @@ function derivedParentalEntitlement(leaveType: LeaveTypeConfig): number | undefi
   return Math.max(0, ...limits.map((limit) => Number(limit.maxDays) || 0));
 }
 
-function leaveTypeForSave(leaveType: LeaveTypeConfig): LeaveTypeConfig {
+function leaveTypeForSave(leaveType: LeaveTypeConfig, policyWindow?: ApprovalWindowSettings): LeaveTypeConfig {
   const totalLeavesPerYear = derivedParentalEntitlement(leaveType);
+  const { approvalWindow, approvalWindowDraft, ...workflow } = leaveType.approvalWorkflow;
+  const monthly = configuredApprovalWindowMode(approvalWindowDraft, approvalWindow ?? policyWindow) === "Monthly";
   return {
     ...leaveType,
     _id: validMongoId(leaveType._id),
     approvalWorkflow: {
-      ...leaveType.approvalWorkflow,
-      levels: normalizeLeaveTakeOver(leaveType.approvalWorkflow.levels),
-      rejectionReasons: rejectionReasonsToDto(leaveType.approvalWorkflow.rejectionReasons),
+      ...workflow,
+      approvalWindowSelection: approvalWindowSelection(approvalWindowDraft),
+      ...(monthly && workflow.monthlyApprovalHierarchy === undefined && {
+        monthlyApprovalHierarchy: workflow.levels.map((level) => level.approverRole),
+      }),
+      levels: normalizeLeaveTakeOver(workflow.levels),
+      rejectionReasons: rejectionReasonsToDto(workflow.rejectionReasons),
     },
     ...(
       leaveType.leaveTypeMode === "Maternity" || leaveType.leaveTypeMode === "Paternity"
@@ -809,6 +836,8 @@ function leaveTypeForSave(leaveType: LeaveTypeConfig): LeaveTypeConfig {
 function policyForSave(policy: LeavePolicy): LeavePolicy {
   const { resubmissionAttemptsInput, maximumResubmissionAttempts, ...persisted } = policy;
   delete persisted.monthlyAutoApproval;
+  delete persisted.approvalWindow;
+  delete persisted.approvalWindowSelection;
   const hasRetryLimit = resubmissionAttemptsInput !== undefined || maximumResubmissionAttempts !== undefined;
   return {
     ...persisted,
@@ -821,7 +850,9 @@ function policyForSave(policy: LeavePolicy): LeavePolicy {
       ...group,
       holidays: group.holidays.map(holidayForSave),
     })),
-    leaveTypes: policy.leaveTypes.map(leaveTypeForSave),
+    leaveTypes: policy.leaveTypes.map((leaveType) =>
+      leaveTypeForSave(leaveType, policy.approvalWindow),
+    ),
   };
 }
 
@@ -938,6 +969,14 @@ function bypassDatesPath(projectId: string, policyId: string, leaveTypeId?: stri
 }
 
 export const leaveConfigService = {
+  approvalWindowPath(projectId: string, policyId?: string, leaveTypeId?: string): string {
+    const path = `${BASE}/${projectId}`;
+    if (!policyId) return `${path}/approval-window`;
+    const policyPath = `${path}/policies/${policyId}`;
+    return leaveTypeId
+      ? `${policyPath}/leave-types/${leaveTypeId}/approval-window`
+      : `${policyPath}/approval-window`;
+  },
   createCustomLeaveType(input: {
     name: string;
     shortCode: string;

@@ -24,6 +24,9 @@ import {
 import { designationService, type Designation } from "@/lib/api/designation-service";
 import { ResubmissionAttemptsField } from "@/components/approval/resubmission-attempts-field";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
+import { ApprovalWindowEditor } from "@/components/approval/approval-window-editor";
+import { MonthlyApprovalHierarchy } from "@/components/approval/monthly-approval-hierarchy";
+import { configuredApprovalWindowMode } from "@/lib/api/approval-window";
 
 type ChangeFn = <K extends keyof AttendanceConfigForm>(
   key: K,
@@ -980,7 +983,7 @@ export function AttendanceConfigEdit({
         open={openSections.reg}
         onToggle={() => toggleSection("reg")}
       >
-        <RegularizationSettings form={form} errors={errors} designations={designations} onChange={onChange} readOnly={readOnly} />
+        <RegularizationSettings projectId={projectId} form={form} errors={errors} designations={designations} onChange={onChange} readOnly={readOnly} saving={saving} />
       </Section>
 
       <Section
@@ -1178,18 +1181,23 @@ function summarizeNames(names: string[]): string {
 // ─── Regularization section ─────────────────────────────────────────────────
 
 function RegularizationSettings({
+  projectId,
   form,
   errors,
   designations,
   onChange,
   readOnly,
+  saving,
 }: {
+  projectId: string;
   form: AttendanceConfigForm;
   errors: Record<string, string>;
   designations: Designation[];
   onChange: ChangeFn;
   readOnly: boolean;
+  saving: boolean;
 }) {
+  const monthlyApproval = configuredApprovalWindowMode(form.regApprovalWindowDraft, form.regApprovalWindowSaved) === "Monthly";
   return (
     <div className="section-inner">
       <SettingRow
@@ -1207,7 +1215,7 @@ function RegularizationSettings({
 
       {form.regularizationEnabled && (
         <>
-          <div className="section-divider">Time window</div>
+          <div className="section-divider">Submission window</div>
           <FormGroup label="Type">
             <RadioPillGroup
               name="regWindowType"
@@ -1337,151 +1345,175 @@ function RegularizationSettings({
           )}
           {form.regApprovalEnabled && (
             <>
+              <div className="section-divider">Approval window</div>
+              <ApprovalWindowEditor
+                key={`${form.id}:${JSON.stringify(form.regApprovalWindowSaved)}`}
+                path={attendanceConfigService.approvalWindowPath(projectId, form.id)}
+                isNew={!form.id}
+                draft={form.regApprovalWindowDraft}
+                onChange={(draft) => onChange("regApprovalWindowDraft", draft)}
+                validationError={errors.regApprovalWindowDraft}
+                readOnly={readOnly}
+                disabled={saving}
+                variant="attendance"
+              />
               {designations.length === 0 && (
                 <div className="flat-mode-note" style={{ color: "var(--amber-700, #b45309)" }}>
                   No designations found for this project. Create designations first before configuring approval levels.
                 </div>
               )}
-              {form.regAutoActionsFromLegacy && (
-                <div className="flat-mode-note" style={{ color: "var(--amber-700, #b45309)" }}>
-                  Converted from your previous auto approval / auto reject setting. Review each level and save to
-                  apply per level.
-                </div>
-              )}
-              {form.approvalLevels.map((level, i) => {
-                const resolvedName =
-                  level.designationName ||
-                  designations.find((d) => d.id === level.designationId)?.name ||
-                  level.designationId;
-                const patchLevel = (patch: Partial<ApprovalLevelForm>) =>
-                  onChange(
-                    "approvalLevels",
-                    normalizeTakeOver(form.approvalLevels.map((lvl, x) => (x === i ? { ...lvl, ...patch } : lvl))),
-                  );
-                // A level with no auto action still has days while the next level waits to take over.
-                const hasWait =
-                  level.autoAction !== "None" || form.approvalLevels[i + 1]?.takeOverFromPreviousLevel === true;
-                const previousHasNoAction = i > 0 && form.approvalLevels[i - 1].autoAction === "None";
-
-                return (
-                  <div key={i} className="approval-step">
-                    <div className="approval-num">{i + 1}</div>
-                    <div className="approval-info">
-                      <select
-                        className="form-input form-input-inline"
-                        value={level.designationId}
-                        onChange={(e) => {
-                          const selected = designations.find((d) => d.id === e.target.value);
-                          patchLevel({
-                            designationId: selected?.id ?? '',
-                            designationName: selected?.name ?? '',
-                          });
-                        }}
-                      >
-                        <option value="">— Select designation —</option>
-                        {designations.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                        {level.designationId &&
-                          !designations.find((d) => d.id === level.designationId) && (
-                          <option value={level.designationId}>{resolvedName}</option>
-                        )}
-                      </select>
-                      <div className="approval-auto-action">
-                        <span className="wh-label">If no action</span>
-                        <select
-                          className="form-input form-input-inline"
-                          aria-label={`Level ${i + 1} auto action`}
-                          value={level.autoAction}
-                          onChange={(e) => {
-                            const autoAction = e.target.value as RegularizationAutoAction;
-                            patchLevel({
-                              autoAction,
-                              autoActionDays: autoAction === "None" ? 0 : level.autoActionDays || 1,
-                            });
-                          }}
-                        >
-                          <option value="None">No auto action</option>
-                          <option value="AutoApprove">Auto approve</option>
-                          <option value="AutoReject">Auto reject</option>
-                        </select>
-                        <span className="wh-unit">after</span>
-                        <input
-                          type="number"
-                          className="wh-input"
-                          aria-label={`Level ${i + 1} auto action days`}
-                          min={0}
-                          max={REGULARIZATION_AUTO_ACTION_MAX_DAYS}
-                          step={1}
-                          disabled={!hasWait}
-                          value={hasWait ? level.autoActionDays : 0}
-                          onChange={(e) => patchLevel({ autoActionDays: numberValue(e.target.value) })}
-                        />
-                        <span className="wh-unit">days</span>
-                      </div>
-                      {i > 0 && (
-                        <div className="approval-auto-action">
-                          <Toggle
-                            ariaLabel={`Level ${i + 1} takes over if level ${i} takes no action`}
-                            checked={level.takeOverFromPreviousLevel === true}
-                            disabled={!previousHasNoAction}
-                            onChange={(checked) =>
-                              onChange(
-                                "approvalLevels",
-                                normalizeTakeOver(
-                                  form.approvalLevels.map((lvl, x) => {
-                                    if (x === i) return { ...lvl, takeOverFromPreviousLevel: checked };
-                                    // The previous level's days become the wait; start it at 1.
-                                    if (x === i - 1 && checked) return { ...lvl, autoActionDays: lvl.autoActionDays || 1 };
-                                    return lvl;
-                                  }),
-                                ),
-                              )
-                            }
-                          />
-                          <span className="wh-label">Take over if level {i} takes no action</span>
-                        </div>
-                      )}
-                      {i > 0 && level.takeOverFromPreviousLevel === true && (
-                        <p className="setting-hint">If level {i} approves, level {i + 1} is skipped.</p>
-                      )}
-                      <FieldError message={errors[`approvalLevels.${i}.autoActionDays`]} />
+              {monthlyApproval ? (
+                <MonthlyApprovalHierarchy
+                  variant="attendance"
+                  approvers={form.regMonthlyApprovalHierarchy ?? form.approvalLevels.map((level) => level.designationId)}
+                  designations={designations}
+                  onChange={(approvers) => onChange("regMonthlyApprovalHierarchy", approvers)}
+                  error={errors.regMonthlyApprovalHierarchy}
+                />
+              ) : (
+                <>
+                  {form.regAutoActionsFromLegacy && (
+                    <div className="flat-mode-note" style={{ color: "var(--amber-700, #b45309)" }}>
+                      Converted from your previous auto approval / auto reject setting. Review each level and save to
+                      apply per level.
                     </div>
-                    <button
-                      className="btn btn-sm btn-danger-ghost"
-                      onClick={() =>
-                        onChange(
-                          "approvalLevels",
-                          normalizeTakeOver(form.approvalLevels.filter((_, x) => x !== i)),
-                        )
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
-                );
-              })}
-              <FieldError message={errors.approvalLevels} />
-              {lastLevelAutoApprovesSameDay(form.approvalLevels) && (
-                <div className="flat-mode-note" style={{ color: "var(--amber-700, #b45309)" }}>
-                  The last level auto-approves after 0 days, so the Project Admin also gets 0 days: an
-                  unanswered request is auto-rejected in the same run.
-                </div>
+                  )}
+                  {form.approvalLevels.map((level, i) => {
+                    const resolvedName =
+                      level.designationName ||
+                      designations.find((d) => d.id === level.designationId)?.name ||
+                      level.designationId;
+                    const patchLevel = (patch: Partial<ApprovalLevelForm>) =>
+                      onChange(
+                        "approvalLevels",
+                        normalizeTakeOver(form.approvalLevels.map((lvl, x) => (x === i ? { ...lvl, ...patch } : lvl))),
+                      );
+                    // A level with no auto action still has days while the next level waits to take over.
+                    const hasWait =
+                      level.autoAction !== "None" || form.approvalLevels[i + 1]?.takeOverFromPreviousLevel === true;
+                    const previousHasNoAction = i > 0 && form.approvalLevels[i - 1].autoAction === "None";
+
+                    return (
+                      <div key={i} className="approval-step">
+                        <div className="approval-num">{i + 1}</div>
+                        <div className="approval-info">
+                          <select
+                            className="form-input form-input-inline"
+                            value={level.designationId}
+                            onChange={(e) => {
+                              const selected = designations.find((d) => d.id === e.target.value);
+                              patchLevel({
+                                designationId: selected?.id ?? '',
+                                designationName: selected?.name ?? '',
+                              });
+                            }}
+                          >
+                            <option value="">— Select designation —</option>
+                            {designations.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.name}
+                              </option>
+                            ))}
+                            {level.designationId &&
+                              !designations.find((d) => d.id === level.designationId) && (
+                              <option value={level.designationId}>{resolvedName}</option>
+                            )}
+                          </select>
+                          <div className="approval-auto-action">
+                            <span className="wh-label">If no action</span>
+                            <select
+                              className="form-input form-input-inline"
+                              aria-label={`Level ${i + 1} auto action`}
+                              value={level.autoAction}
+                              onChange={(e) => {
+                                const autoAction = e.target.value as RegularizationAutoAction;
+                                patchLevel({
+                                  autoAction,
+                                  autoActionDays: autoAction === "None" ? 0 : level.autoActionDays || 1,
+                                });
+                              }}
+                            >
+                              <option value="None">No auto action</option>
+                              <option value="AutoApprove">Auto approve</option>
+                              <option value="AutoReject">Auto reject</option>
+                            </select>
+                            <span className="wh-unit">after</span>
+                            <input
+                              type="number"
+                              className="wh-input"
+                              aria-label={`Level ${i + 1} auto action days`}
+                              min={0}
+                              max={REGULARIZATION_AUTO_ACTION_MAX_DAYS}
+                              step={1}
+                              disabled={!hasWait}
+                              value={hasWait ? level.autoActionDays : 0}
+                              onChange={(e) => patchLevel({ autoActionDays: numberValue(e.target.value) })}
+                            />
+                            <span className="wh-unit">days</span>
+                          </div>
+                          {i > 0 && (
+                            <div className="approval-auto-action">
+                              <Toggle
+                                ariaLabel={`Level ${i + 1} takes over if level ${i} takes no action`}
+                                checked={level.takeOverFromPreviousLevel === true}
+                                disabled={!previousHasNoAction}
+                                onChange={(checked) =>
+                                  onChange(
+                                    "approvalLevels",
+                                    normalizeTakeOver(
+                                      form.approvalLevels.map((lvl, x) => {
+                                        if (x === i) return { ...lvl, takeOverFromPreviousLevel: checked };
+                                        // The previous level's days become the wait; start it at 1.
+                                        if (x === i - 1 && checked) return { ...lvl, autoActionDays: lvl.autoActionDays || 1 };
+                                        return lvl;
+                                      }),
+                                    ),
+                                  )
+                                }
+                              />
+                              <span className="wh-label">Take over if level {i} takes no action</span>
+                            </div>
+                          )}
+                          {i > 0 && level.takeOverFromPreviousLevel === true && (
+                            <p className="setting-hint">If level {i} approves, level {i + 1} is skipped.</p>
+                          )}
+                          <FieldError message={errors[`approvalLevels.${i}.autoActionDays`]} />
+                        </div>
+                        <button
+                          className="btn btn-sm btn-danger-ghost"
+                          onClick={() =>
+                            onChange(
+                              "approvalLevels",
+                              normalizeTakeOver(form.approvalLevels.filter((_, x) => x !== i)),
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <FieldError message={errors.approvalLevels} />
+                  {lastLevelAutoApprovesSameDay(form.approvalLevels) && (
+                    <div className="flat-mode-note" style={{ color: "var(--amber-700, #b45309)" }}>
+                      The last level auto-approves after 0 days, so the Project Admin also gets 0 days: an
+                      unanswered request is auto-rejected in the same run.
+                    </div>
+                  )}
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    disabled={designations.length === 0}
+                    onClick={() =>
+                      onChange("approvalLevels", [
+                        ...form.approvalLevels,
+                        { designationId: '', designationName: '', autoAction: "None", autoActionDays: 0 },
+                      ])
+                    }
+                  >
+                    + Add level
+                  </button>
+                </>
               )}
-              <button
-                className="btn btn-secondary btn-sm"
-                disabled={designations.length === 0}
-                onClick={() =>
-                  onChange("approvalLevels", [
-                    ...form.approvalLevels,
-                    { designationId: '', designationName: '', autoAction: "None", autoActionDays: 0 },
-                  ])
-                }
-              >
-                + Add level
-              </button>
             </>
           )}
 

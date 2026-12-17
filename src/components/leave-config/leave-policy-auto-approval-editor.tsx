@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { CalendarDays, Download, FileUp, X } from "lucide-react";
-import type { LeavePolicy, LeavePolicyAutoApprovalInput } from "@/lib/api/leave-config-service";
+import { hasLeaveAutoApprovalFallback, type LeavePolicy, type LeavePolicyAutoApprovalInput } from "@/lib/api/leave-config-service";
 import { SectionHeader, ToggleRow } from "./leave-config-controls";
 
 export function LeavePolicyAutoApprovalEditor({
@@ -75,8 +75,7 @@ export function LeavePolicyAutoApprovalEditor({
                 <div className="leave-auto-approval-types">
                   {policy.leaveTypes.map((type) => {
                     const id = type._id;
-                    const eligible = id && type.approvalWorkflow.isApprovalRequired
-                      && type.approvalWorkflow.levels.length > 0;
+                    const eligible = id && hasLeaveAutoApprovalFallback(type, policy.approvalWindow);
                     return (
                       <ToggleRow
                         key={id ?? type.shortCode}

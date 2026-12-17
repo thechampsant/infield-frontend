@@ -1054,6 +1054,15 @@
   margin-bottom: 4px;
 }
 
+.leave-approval-row.leave-approval-row-monthly {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.leave-approval-row.leave-approval-row-monthly > .leave-approval-num {
+  margin: 0;
+}
+
 .leave-approval-field {
   display: grid;
   gap: 6px;

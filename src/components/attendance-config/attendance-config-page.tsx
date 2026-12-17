@@ -25,6 +25,7 @@ import {
   type AttendanceConfigForm,
 } from "@/lib/api/attendance-config";
 import { ApiError } from "@/lib/api/api-client";
+import { approvalWindowValidationError, configuredApprovalWindowMode } from "@/lib/api/approval-window";
 import { resubmissionAttemptsError } from "@/lib/approval/resubmission-attempts";
 import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
 import { AttendanceConfigEdit } from "./attendance-config-edit";
@@ -896,6 +897,11 @@ function labelForFormType(formType: AttendanceFormType): string {
 
 function validateConfig(form: AttendanceConfigForm): Record<string, string> {
   const errors: Record<string, string> = {};
+  const monthlyApproval = configuredApprovalWindowMode(form.regApprovalWindowDraft, form.regApprovalWindowSaved) === "Monthly";
+  if (form.regularizationEnabled && form.regApprovalEnabled) {
+    const approvalWindowError = approvalWindowValidationError(form.regApprovalWindowDraft);
+    if (approvalWindowError) errors.regApprovalWindowDraft = approvalWindowError;
+  }
   const retryError = resubmissionAttemptsError(form.regMaximumResubmissionAttempts);
   if (retryError) errors.regMaximumResubmissionAttempts = retryError;
 
@@ -942,7 +948,7 @@ function validateConfig(form: AttendanceConfigForm): Record<string, string> {
     }
 
     if (
-      form.regApprovalEnabled &&
+      form.regApprovalEnabled && !monthlyApproval &&
       form.approvalLevels.filter((level) => level.designationId.trim()).length === 0
     ) {
       errors.approvalLevels = "Add at least one approval level.";
@@ -950,7 +956,7 @@ function validateConfig(form: AttendanceConfigForm): Record<string, string> {
 
     // Also flag any levels where no designation was selected
     if (
-      form.regApprovalEnabled &&
+      form.regApprovalEnabled && !monthlyApproval &&
       form.approvalLevels.some((level) => !level.designationId.trim())
     ) {
       errors.approvalLevels = "All approval levels must have a designation selected.";
@@ -968,7 +974,14 @@ function validateConfig(form: AttendanceConfigForm): Record<string, string> {
         "Approval is enabled for one or more attendance types. Turn on the Regularization approval flow and add at least one approval level.";
     }
 
-    if (form.regApprovalEnabled) {
+    if (form.regApprovalEnabled && monthlyApproval) {
+      const approvers = form.regMonthlyApprovalHierarchy ?? form.approvalLevels.map((level) => level.designationId);
+      if (!approvers.length || approvers.some((id) => !id.trim())) {
+        errors.regMonthlyApprovalHierarchy = "Select a designation for each monthly level, with at least one level.";
+      }
+    }
+
+    if (form.regApprovalEnabled && !monthlyApproval) {
       form.approvalLevels.forEach((level, index) => {
         const days = Number(level.autoActionDays);
         // A level with no auto action still has days while the next level waits to take over.
