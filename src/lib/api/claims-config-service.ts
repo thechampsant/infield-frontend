@@ -1,3 +1,4 @@
+import { readLevel, readSettings, type ManagerLevel, type Escalation } from "@/lib/approval/manager-rules";
 import { ApiError, apiClient } from "./api-client";
 import { unwrapApiData } from "./api-response";
 import { normalizeRejectionReasonsDto, type RejectionReasonsConfig } from "@/lib/approval/rejection-reasons";
@@ -33,9 +34,9 @@ export interface ClaimConditionalCap {
   conditions: ClaimConditionalCapCondition[];
 }
 
-export interface ClaimApprovalLevel {
+export interface ClaimApprovalLevel extends Partial<Omit<ManagerLevel, "mode">> {
   order: number;
-  designationId: string;
+  designationId?: string;
   mode: ClaimApprovalMode;
   autoAction: ApprovalAutoAction;
   autoActionDays: number;
@@ -68,7 +69,11 @@ export interface ClaimTypeDefinition {
   perKmRateConfig?: ClaimPerKmRateConfig;
 }
 
-export interface ClaimsConfigDocument {
+interface SharedApproval extends Escalation {
+  approvalWorkflow?: ClaimApprovalWorkflow;
+}
+
+export interface ClaimsConfigDocument extends SharedApproval {
   id: string;
   projectId: string;
   designationId: string;
@@ -79,7 +84,7 @@ export interface ClaimsConfigDocument {
   updatedAt?: string;
 }
 
-export interface ClaimsTemplateDocument {
+export interface ClaimsTemplateDocument extends SharedApproval {
   id: string;
   projectId: string;
   isTemplate: boolean;
@@ -93,7 +98,7 @@ export interface ClaimsTemplateDocument {
   updatedAt?: string;
 }
 
-export interface SaveClaimsConfigInput {
+export interface SaveClaimsConfigInput extends SharedApproval {
   projectId: string;
   designationId: string;
   isModuleEnabled?: boolean;
@@ -299,7 +304,8 @@ function normalizeApprovalWorkflow(value: unknown): ClaimApprovalWorkflow | unde
         const autoAction = normalizeAutoAction(level.autoAction);
         return {
           order: numberValue(level.order) ?? index + 1,
-          designationId: stringValue(level.designationId),
+          ...readLevel(level),
+          designationId: stringValue(level.designationId) || undefined,
           mode: (stringValue(level.mode) || "Both") as ClaimApprovalMode,
           autoAction,
           autoActionDays: normalizeAutoActionDays(autoAction, level.autoActionDays),
@@ -362,6 +368,8 @@ function normalizeClaimsConfig(
     projectId: stringValue(raw.projectId) || fallback.projectId,
     designationId: stringValue(raw.designationId) || fallback.designationId,
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
+    ...readSettings(raw),
+    approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
     claimTypes: claimTypesRaw.map((item) =>
       normalizeClaimType(item, fallback.projectId, fallback.designationId),
@@ -398,6 +406,8 @@ function normalizeClaimsTemplate(
     designationId: designationId || undefined,
     applicableDesignations,
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
+    ...readSettings(raw),
+    approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
     claimTypes: claimTypesRaw.map((item) =>
       normalizeClaimType(item, fallback.projectId, ownerId),
@@ -466,6 +476,8 @@ function ensureMockConfig(input: SaveClaimsConfigInput): ClaimsConfigDocument {
     projectId: input.projectId,
     designationId: input.designationId,
     isModuleEnabled: Boolean(input.isModuleEnabled),
+    ...readSettings({...input}),
+    approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
     claimTypes: existing?.claimTypes ?? [],
     createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -475,7 +487,7 @@ function ensureMockConfig(input: SaveClaimsConfigInput): ClaimsConfigDocument {
   return next;
 }
 
-function ensureMockTemplate(input: {
+function ensureMockTemplate(input: SharedApproval & {
   projectId: string;
   templateName: string;
   applicableDesignations: string[];
@@ -490,6 +502,8 @@ function ensureMockTemplate(input: {
     templateName: input.templateName.trim() || "Untitled Claims Template",
     applicableDesignations: input.applicableDesignations,
     isModuleEnabled: Boolean(input.isModuleEnabled),
+    ...readSettings({...input}),
+    approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
     claimTypes: [],
     createdAt: new Date().toISOString(),
@@ -560,7 +574,7 @@ export const claimsConfigService = {
     }
   },
 
-  async createTemplate(input: {
+  async createTemplate(input: SharedApproval & {
     projectId: string;
     templateName: string;
     applicableDesignations: string[];
@@ -579,7 +593,7 @@ export const claimsConfigService = {
   async updateTemplate(
     projectId: string,
     templateId: string,
-    patch: {
+    patch: SharedApproval & {
       templateName?: string;
       isModuleEnabled?: boolean;
       backdateConfig?: ClaimsBackdateConfig;
@@ -593,6 +607,7 @@ export const claimsConfigService = {
       }
       return upsertMockTemplate({
         ...current,
+        ...patch,
         templateName: patch.templateName?.trim() || current.templateName,
         isModuleEnabled: patch.isModuleEnabled ?? current.isModuleEnabled,
         backdateConfig: patch.backdateConfig ?? current.backdateConfig,
@@ -660,6 +675,8 @@ export const claimsConfigService = {
         templateName: `${template.templateName} Copy`,
         applicableDesignations: template.applicableDesignations,
         isModuleEnabled: template.isModuleEnabled,
+        ...readSettings({...template}),
+        approvalWorkflow: template.approvalWorkflow,
         backdateConfig: template.backdateConfig,
       });
 

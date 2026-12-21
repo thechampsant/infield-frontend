@@ -1,0 +1,87 @@
+.panel {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #1c3146);
+  border: 1px solid #d9e2ea;
+  border-radius: 14px;
+  min-width: 0;
+  font-size: 14px;
+}
+.panel h3,
+.panel p {
+  margin: 0;
+  line-height: 1.5;
+}
+.panel h3 {
+  font-weight: 650;
+  font-size: 17px;
+}
+.panel fieldset {
+  min-width: 0;
+  border: 1px solid #dde4eb;
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.panel legend {
+  font-weight: 600;
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 14px;
+}
+.panel label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+}
+.panel .check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.panel :is(select, input:not([type="checkbox"]), textarea) {
+  padding: 9px;
+  border-radius: 7px;
+  border: 1px solid #bacbd8;
+  min-width: 0;
+  width: 100%;
+  background: inherit;
+  font: inherit;
+}
+.panel button {
+  justify-self: start;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #abc6df;
+  color: #175487;
+  background: #f4f9ff;
+  cursor: pointer;
+}
+.panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.panel .info,
+.panel .warn {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #174775;
+  background: #edf6ff;
+}
+.panel .warn {
+  color: #724208;
+  background: #fff4d7;
+}
+.panel span:empty {
+  display: none;
+}
