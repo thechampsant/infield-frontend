@@ -7,7 +7,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ChevronLeft,
   Copy,
+  CreditCard,
+  GitBranch,
+  Info,
   Pencil,
   Plus,
   Trash2,
@@ -34,6 +38,7 @@ import { projectAdminBase } from "@/lib/nav/nav";
 import { ClaimsFormBuilderV2 } from "./claims-form-builder-v2";
 import { ClaimsConfigSettingsCard } from "./claims-config-settings-card";
 import { ClaimsTimeWindowCard } from "./claims-time-window-card";
+import { AddClaimTypeModal, type AddClaimTypePayload } from "./add-claim-type-modal";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
 import {
   markRejectionReasonsSaved,
@@ -308,6 +313,29 @@ function buildApprovalWorkflow(claimType: EditorClaimType): ClaimApprovalWorkflo
   };
 }
 
+function formatRupeeAmount(value: string): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return value || "0";
+  return num.toLocaleString("en-IN");
+}
+
+function getApprovalFlowSummary(
+  rules: Rules | undefined,
+  legacyWorkflow: EditorClaimType["approvalWorkflow"],
+): string | null {
+  if (rules?.levels.length) {
+    const parts = rules.levels.map((_, index) => `L${index + 1}`);
+    if (rules.allLevelsSkippedAction === "V5_FINANCE") {
+      parts.push("V5 Finance");
+    }
+    return parts.join(" → ");
+  }
+  if (legacyWorkflow?.levels.length) {
+    return legacyWorkflow.levels.map((_, index) => `L${index + 1}`).join(" → ");
+  }
+  return null;
+}
+
 function flowCompletion(flow: FeatureWizardDocument["flows"][number] | null): {
   completed: number;
   total: number;
@@ -524,6 +552,10 @@ export function ClaimsConfigPage({
   const [saving, setSaving] = useState(false);
   const [savingSchema, setSavingSchema] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ClaimsTemplateDocument | null>(null);
+  const [addClaimTypeOpen, setAddClaimTypeOpen] = useState(false);
+  const [claimTypesSectionOpen, setClaimTypesSectionOpen] = useState(false);
+  const [visitClaimsExpanded, setVisitClaimsExpanded] = useState(false);
+  const visitsHref = `${projectAdminBase(accountCode, projectCode)}/modules/visit`;
   const [toast, setToast] = useState<ToastState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -700,9 +732,27 @@ export function ClaimsConfigPage({
     setFormErrors([]);
   }
 
-  function persistCurrentClaimTypeDrafts(templateId: string, claimTypes: EditorClaimType[]) {
-    if (!templateId) return;
-    persistDraftClaimTypes(projectId, templateId, claimTypes);
+  function handleAddClaimType(payload: AddClaimTypePayload) {
+    const newClaimType: EditorClaimType = {
+      id: makeId("claim_type"),
+      name: payload.name,
+      active: payload.active,
+      capType: payload.capType,
+      fixedCap: payload.fixedCap,
+      conditionalDefaultCap: payload.conditionalDefaultCap,
+      conditionalField: payload.conditionalField,
+      conditions: payload.conditions.map((condition) => ({
+        id: makeId("cond"),
+        ...condition,
+      })),
+      iconUrl: "",
+      expanded: false,
+      perKmRateEnabled: false,
+      perKmRatePerKm: "",
+      perKmFieldKey: "",
+    };
+    updateTemplate("claimTypes", [...activeTemplate.claimTypes, newClaimType]);
+    setAddClaimTypeOpen(false);
   }
 
   async function handleSaveTemplate() {
@@ -782,8 +832,9 @@ export function ClaimsConfigPage({
         );
         const serverClaimTypes = nextTemplate.claimTypes ?? [];
         for (const serverCt of serverClaimTypes) {
+          const ref = serverCt as { _id?: { toString(): string }; id?: string };
           const serverCtId = typeof serverCt === 'object' && serverCt !== null
-            ? ((serverCt as any)._id?.toString() || (serverCt as any).id)
+            ? (ref._id?.toString() || ref.id)
             : undefined;
           if (serverCtId && !currentEditorServerIds.has(serverCtId)) {
             await claimsConfigService.deleteClaimType(serverCtId, projectId, nextTemplate.id);
@@ -888,8 +939,9 @@ export function ClaimsConfigPage({
         );
         const serverClaimTypesDirect = savedConfig.claimTypes ?? [];
         for (const serverCt of serverClaimTypesDirect) {
+          const ref = serverCt as { _id?: { toString(): string }; id?: string };
           const serverCtId = typeof serverCt === 'object' && serverCt !== null
-            ? ((serverCt as any)._id?.toString() || (serverCt as any).id)
+            ? (ref._id?.toString() || ref.id)
             : undefined;
           if (serverCtId && !currentEditorServerIdsDirect.has(serverCtId)) {
             await claimsConfigService.deleteClaimType(serverCtId, projectId, activeTemplate.designationId!);
@@ -1180,22 +1232,34 @@ export function ClaimsConfigPage({
 
         {view === "editor" ? (
           <div className="claims-editorView">
-            <div className="claims-builderTopbar">
-              <div className="claims-builderTopbar__left">
-                <button className="claims-configBackBtn" onClick={() => setView("list")}>
-                  <ArrowLeft size={14} /> Configurations
-                </button>
-                <div>
-                  <div className="claims-titleSm">
-                    Claims Setup ·{" "}
-                    <span>{activeConfigurationLabel}</span>
-                  </div>
-                  <div className="claims-subtitleSm">Step 1 of 2 · Configuration Editor</div>
-                </div>
+            <div className="claims-listHeader">
+              <div>
+                <p className="claims-eyebrow">Claims Module</p>
+                <h1 className="claims-title">{activeConfigurationLabel}</h1>
+                <p className="claims-subtitle">
+                  Configure claim types with caps and their approval levels, the time window,
+                  Project Admin escalation and payout tracking.
+                </p>
               </div>
-              <button className="claims-primaryBtn" onClick={() => void handleSaveTemplate()} disabled={saving}>
-                {saving ? "Saving…" : "Save & Proceed"}
+              <button
+                type="button"
+                className="claims-backLink claims-backLink--hero"
+                onClick={() => setView("list")}
+              >
+                <ChevronLeft size={14} /> All Configs
               </button>
+            </div>
+
+            <div className="claims-heroStepper">
+              <div className="claims-heroStepper__step claims-heroStepper__step--active">
+                <span className="claims-heroStepper__bubble">1</span>
+                <strong>Configuration Setup</strong>
+              </div>
+              <span className="claims-heroStepper__arrow">→</span>
+              <div className="claims-heroStepper__step">
+                <span className="claims-heroStepper__bubble claims-heroStepper__bubble--ghost">2</span>
+                <strong>Form Builder</strong>
+              </div>
             </div>
 
             {formErrors.length > 0 ? (
@@ -1209,6 +1273,34 @@ export function ClaimsConfigPage({
 
             <div className="claims-editorGrid">
               <div className="claims-editorMain">
+
+                <ClaimsConfigSettingsCard
+                  mode={configType}
+                  configurationName={configSettingsName}
+                  onConfigurationNameChange={(value) => updateTemplate("templateName", value)}
+                  designations={designations}
+                  selectedDesignationIds={selectedSettingsDesignationIds}
+                  onSelectedDesignationIdsChange={(nextIds) => {
+                    if (configType === "template") {
+                      updateTemplate("designationIds", nextIds);
+                    } else {
+                      updateTemplate("designationId", nextIds[0] ?? "");
+                    }
+                  }}
+                  overlappingConfigsByDesignationId={overlappingConfigsByDesignationId}
+                  defaultOpen
+                />
+
+                
+
+                <ClaimsTimeWindowCard
+                  enabled={activeTemplate.backdateEnabled}
+                  allowedDays={activeTemplate.backdateDays}
+                  onEnabledChange={(checked) => updateTemplate("backdateEnabled", checked)}
+                  onAllowedDaysChange={(value) => updateTemplate("backdateDays", value)}
+                  defaultOpen={false}
+                />
+
                 <section className="claims-sectionCard">
                   <div className="claims-sectionCard__head">
                     <div>
@@ -1252,33 +1344,6 @@ export function ClaimsConfigPage({
                   </div>
                 </section>
 
-                <ClaimsConfigSettingsCard
-                  mode={configType}
-                  configurationName={configSettingsName}
-                  onConfigurationNameChange={(value) => updateTemplate("templateName", value)}
-                  designations={designations}
-                  selectedDesignationIds={selectedSettingsDesignationIds}
-                  onSelectedDesignationIdsChange={(nextIds) => {
-                    if (configType === "template") {
-                      updateTemplate("designationIds", nextIds);
-                    } else {
-                      updateTemplate("designationId", nextIds[0] ?? "");
-                    }
-                  }}
-                  overlappingConfigsByDesignationId={overlappingConfigsByDesignationId}
-                  defaultOpen
-                />
-
-                
-
-                <ClaimsTimeWindowCard
-                  enabled={activeTemplate.backdateEnabled}
-                  allowedDays={activeTemplate.backdateDays}
-                  onEnabledChange={(checked) => updateTemplate("backdateEnabled", checked)}
-                  onAllowedDaysChange={(value) => updateTemplate("backdateDays", value)}
-                  defaultOpen
-                />
-
                 <section className="claims-sectionCard">
                   <div className="claims-sectionCard__head">
                     <div>
@@ -1313,57 +1378,109 @@ export function ClaimsConfigPage({
                 <ManagerCoverage projectId={projectId} configuration={activeConfigurationLabel}
                   designations={configType === "template" ? activeTemplate.designationIds : [activeTemplate.designationId ?? ""]} />
 
-                <section className="claims-sectionCard">
-                  <div className="claims-sectionCard__head">
-                    <div>
-                      <p className="claims-sectionEyebrow">Claim setup</p>
-                      <h2>Claim Types</h2>
-                    </div>
-                    <button
-                      className="claims-cardBtn"
-                      onClick={() =>
-                        updateTemplate("claimTypes", [
-                          ...activeTemplate.claimTypes,
-                          createEmptyClaimType(),
-                        ])
-                      }
-                    >
-                      <Plus size={12} /> Add Claim Type
-                    </button>
-                  </div>
+                <section className={`claims-settingsCard${claimTypesSectionOpen ? " open" : ""}`}>
+                  <button
+                    type="button"
+                    className="claims-settingsCard__head"
+                    onClick={() => setClaimTypesSectionOpen((prev) => !prev)}
+                    aria-expanded={claimTypesSectionOpen}
+                    aria-controls="claims-types-caps-body"
+                  >
+                    <span className="claims-settingsCard__headLeft">
+                      <span
+                        className="claims-settingsCard__icon claims-settingsCard__icon--blue"
+                        aria-hidden="true"
+                      >
+                        <CreditCard size={20} strokeWidth={1.9} />
+                      </span>
+                      <span className="claims-settingsCard__heading">
+                        <span className="claims-settingsCard__titleRow">
+                          <span className="claims-settingsCard__title">Claim Types &amp; Caps</span>
+                        </span>
+                        <span className="claims-settingsCard__desc">
+                          Per-type caps and conditional sub-fields. Visit claims are set in Visits
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronDown size={18} className="claims-settingsCard__chevron" aria-hidden="true" />
+                  </button>
 
-                  <div className="claims-infoStrip">
-                    Each claim type can have a fixed cap or a conditional sub-field with per-value caps.
-                  </div>
+                  {claimTypesSectionOpen ? (
+                    <div className="claims-settingsCard__body" id="claims-types-caps-body">
+                      <div className="claims-timeWindow__info">
+                        <Info size={16} aria-hidden="true" />
+                        <p>
+                          Each claim type has a cap and its own claim form. The{" "}
+                          <strong>approval levels</strong> below apply to every claim type. A{" "}
+                          <strong>conditional sub-field</strong> (e.g. Mode, City) appears in the
+                          mobile form, and the app blocks an amount above the cap.
+                        </p>
+                      </div>
 
-                  <div className="claims-accordionList">
-                    {activeTemplate.claimTypes.map((claimType, index) => {
-                      const capLabel =
-                        claimType.capType === "conditional"
-                          ? `Conditional · ${claimType.conditions.length} condition${claimType.conditions.length !== 1 ? "s" : ""}`
-                          : claimType.capType === "no-cap"
-                            ? "No Cap"
-                            : `Fixed ₹${claimType.fixedCap || "0"}`;
+                      <div className="claims-accordionList">
+                        {activeTemplate.claimTypes.map((claimType, index) => {
+                          const capLabel =
+                            claimType.capType === "conditional"
+                              ? `Conditional · ${claimType.conditions.length} condition${claimType.conditions.length !== 1 ? "s" : ""}`
+                              : claimType.capType === "no-cap"
+                                ? "No cap"
+                                : `Fixed ₹${formatRupeeAmount(claimType.fixedCap)}`;
+                          const approvalSummary = getApprovalFlowSummary(
+                            activeTemplate.rules,
+                            claimType.approvalWorkflow,
+                          );
 
-                      return (
-                        <div
-                          key={claimType.id}
-                          className={`claims-accordion${claimType.expanded ? " expanded" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            className="claims-accordion__head"
-                            onClick={() => updateClaimType(claimType.id, { expanded: !claimType.expanded })}
-                          >
-                            <ChevronDown size={16} className="claims-accordion__chevron" />
-                            <div className="claims-accordion__titleWrap">
-                              <strong>{claimType.name || `Untitled Type ${index + 1}`}</strong>
-                              <span>{capLabel}</span>
-                            </div>
-                            <span className={`claims-statusPill${claimType.active ? " active" : ""}`}>
-                              {claimType.active ? "Active" : "Inactive"}
-                            </span>
-                          </button>
+                          return (
+                            <div
+                              key={claimType.id}
+                              className={`claims-accordion${claimType.expanded ? " expanded" : ""}`}
+                            >
+                              <div className="claims-accordion__headRow">
+                                <button
+                                  type="button"
+                                  className="claims-accordion__headBtn"
+                                  aria-expanded={claimType.expanded}
+                                  onClick={() =>
+                                    updateClaimType(claimType.id, { expanded: !claimType.expanded })
+                                  }
+                                >
+                                  <ChevronDown size={15} className="claims-accordion__chevron" />
+                                  <span className="claims-accordion__titleWrap">
+                                    <strong>{claimType.name || `Untitled Type ${index + 1}`}</strong>
+                                    <span className="claims-accordion__meta">
+                                      <span>{capLabel}</span>
+                                      {approvalSummary ? (
+                                        <>
+                                          <span aria-hidden="true">&middot;</span>
+                                          <span className="claims-accordion__approvalFlow">
+                                            <GitBranch size={11} aria-hidden="true" />
+                                            {approvalSummary}
+                                          </span>
+                                        </>
+                                      ) : null}
+                                    </span>
+                                  </span>
+                                </button>
+                                <div className="claims-accordion__headActions">
+                                  <span
+                                    className={`claims-typeStatusPill${claimType.active ? " active" : ""}`}
+                                  >
+                                    {claimType.active ? "Active" : "Inactive"}
+                                  </span>
+                                  <label className="toggle">
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Toggle ${claimType.name || `claim type ${index + 1}`} active status`}
+                                      checked={claimType.active}
+                                      onChange={(e) =>
+                                        updateClaimType(claimType.id, { active: e.target.checked })
+                                      }
+                                    />
+                                    <span className="toggle-track" />
+                                    <span className="toggle-thumb" />
+                                  </label>
+                                </div>
+                              </div>
 
                           {claimType.expanded ? (
                             <div className="claims-accordion__body">
@@ -1837,11 +1954,69 @@ export function ClaimsConfigPage({
                               </div>
                             </div>
                           ) : null}
+                            </div>
+                          );
+                        })}
+
+                        <div
+                          className={`claims-accordion claims-accordion--visit${visitClaimsExpanded ? " expanded" : ""}`}
+                        >
+                          <div className="claims-accordion__headRow">
+                            <button
+                              type="button"
+                              className="claims-accordion__headBtn"
+                              aria-expanded={visitClaimsExpanded}
+                              onClick={() => setVisitClaimsExpanded((prev) => !prev)}
+                            >
+                              <ChevronDown size={15} className="claims-accordion__chevron" />
+                              <span className="claims-accordion__titleWrap">
+                                <span className="claims-accordion__titleInline">
+                                  <strong>Visit claims</strong>
+                                  <span className="claims-visitBadge">Set in Visits</span>
+                                </span>
+                                <span className="claims-accordion__meta">
+                                  <span>Raised from the visit day summary &middot; not a claim type</span>
+                                </span>
+                              </span>
+                            </button>
+                          </div>
+                          {visitClaimsExpanded ? (
+                            <div className="claims-accordion__body claims-accordion__body--visit">
+                              <p className="claims-visitNote">
+                                Visit claims are configured in the{" "}
+                                <Link href={visitsHref} className="claims-visitLink">
+                                  Visits module configuration
+                                </Link>
+                                , not as a claim type here.
+                              </p>
+                            </div>
+                          ) : null}
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+
+                      <div className="claims-typesFooter">
+                        <button
+                          type="button"
+                          className="claims-addTypeBtn"
+                          onClick={() => setAddClaimTypeOpen(true)}
+                        >
+                          <Plus size={14} /> Add Claim Type
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </section>
+
+                <div className="claims-editorSaveBar">
+                  <button
+                    type="button"
+                    className="claims-primaryBtn"
+                    onClick={() => void handleSaveTemplate()}
+                    disabled={saving}
+                  >
+                    {saving ? "Saving…" : "Save & Proceed"}
+                  </button>
+                </div>
               </div>
 
               <aside className="claims-editorSide">
@@ -1956,6 +2131,13 @@ export function ClaimsConfigPage({
           </div>
         ) : null}
       </div>
+
+      <AddClaimTypeModal
+        open={addClaimTypeOpen}
+        existingNames={activeTemplate.claimTypes.map((claimType) => claimType.name)}
+        onClose={() => setAddClaimTypeOpen(false)}
+        onAdd={handleAddClaimType}
+      />
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
