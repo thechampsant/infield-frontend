@@ -2466,17 +2466,18 @@
   line-height: 1.35;
 }
 
-.claims-page .claims-settingsCard__input {
+.claims-page .claims-settingsCard__input.form-input {
   min-height: 40px;
   padding: 9px 13px;
-  border-color: var(--claims-border);
+  border: 1px solid var(--claims-border);
   border-radius: 9px;
+  background: var(--claims-surface);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--claims-heading);
 }
 
-.claims-page .claims-settingsCard__input[readonly] {
+.claims-page .claims-settingsCard__input.form-input[readonly] {
   background: var(--claims-surface);
   color: var(--claims-heading);
   cursor: default;
@@ -2773,11 +2774,15 @@
   font-weight: 800;
 }
 
-.claims-page .claims-timeWindow__daysInput {
+.claims-page .claims-timeWindow__daysInput.form-input {
+  flex: 0 0 78px;
   width: 78px;
+  max-width: 78px;
   min-height: 38px;
   padding: 7px 12px;
+  border: 1px solid var(--claims-border);
   border-radius: 9px;
+  background: var(--claims-surface);
   color: var(--claims-heading);
   font-size: 13px;
   font-weight: 800;
