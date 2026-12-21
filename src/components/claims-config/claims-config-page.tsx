@@ -1,13 +1,23 @@
 "use client";
 import { ManagerEditor } from "@/components/approval/manager-editor";
-import { cleanLevel, loadRules, readLevel, settings, validateRules, type Rules } from "@/lib/approval/manager-rules";
+import {
+  cleanLevel,
+  disableAdmin,
+  loadRules,
+  readLevel,
+  settings,
+  validateRules,
+  type Rules,
+} from "@/lib/approval/manager-rules";
 import { ManagerCoverage } from "@/components/approval/manager-coverage";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
   ChevronLeft,
+  ChevronRight,
   Copy,
   CreditCard,
   GitBranch,
@@ -38,6 +48,15 @@ import { projectAdminBase } from "@/lib/nav/nav";
 import { ClaimsFormBuilderV2 } from "./claims-form-builder-v2";
 import { ClaimsConfigSettingsCard } from "./claims-config-settings-card";
 import { ClaimsTimeWindowCard } from "./claims-time-window-card";
+import {
+  ClaimsProjectAdminEscalationCard,
+  type ProjectAdminTimeoutAction,
+} from "./claims-project-admin-escalation-card";
+import {
+  ClaimsEmployeeActionsCard,
+  type ClaimWithdrawPolicy,
+} from "./claims-employee-actions-card";
+import { ClaimsPayoutTrackingCard } from "./claims-payout-tracking-card";
 import { AddClaimTypeModal, type AddClaimTypePayload } from "./add-claim-type-modal";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
 import {
@@ -104,6 +123,14 @@ type EditorTemplate = {
   isModuleEnabled: boolean;
   backdateEnabled: boolean;
   backdateDays: string;
+  projectAdminEscalationEnabled: boolean;
+  projectAdminTimeoutDays: string;
+  projectAdminTimeoutAction: ProjectAdminTimeoutAction;
+  projectAdminAttachmentRequired: boolean;
+  withdrawPolicy: ClaimWithdrawPolicy;
+  payoutTrackingEnabled: boolean;
+  payoutFinanceDesignationId: string;
+  payoutAllowRejectValidated: boolean;
   claimTypes: EditorClaimType[];
 };
 
@@ -162,6 +189,14 @@ function createEmptyTemplate(): EditorTemplate {
     isModuleEnabled: true,
     backdateEnabled: true,
     backdateDays: "7",
+    projectAdminEscalationEnabled: true,
+    projectAdminTimeoutDays: "7",
+    projectAdminTimeoutAction: "AUTO_REJECT",
+    projectAdminAttachmentRequired: true,
+    withdrawPolicy: "NOT_ALLOWED",
+    payoutTrackingEnabled: false,
+    payoutFinanceDesignationId: "",
+    payoutAllowRejectValidated: true,
     claimTypes: [createEmptyClaimType()],
   };
 }
@@ -184,6 +219,14 @@ function toEditorTemplate(template: ClaimsTemplateDocument | null): EditorTempla
       typeof template.backdateConfig?.allowedDays === "number" && template.backdateConfig.allowedDays > 0
         ? String(template.backdateConfig.allowedDays)
         : "7",
+    projectAdminEscalationEnabled: template.projectAdminEscalationEnabled !== false,
+    projectAdminTimeoutDays: "7",
+    projectAdminTimeoutAction: "AUTO_REJECT",
+    projectAdminAttachmentRequired: true,
+    withdrawPolicy: "NOT_ALLOWED",
+    payoutTrackingEnabled: false,
+    payoutFinanceDesignationId: "",
+    payoutAllowRejectValidated: true,
     claimTypes:
       template.claimTypes.length > 0
         ? template.claimTypes.map((claimType) => ({
@@ -543,6 +586,7 @@ export function ClaimsConfigPage({
   const [designations, setDesignations] = useState<Designation[]>([]);
   const [featureWizard, setFeatureWizard] = useState<FeatureWizardDocument | null>(null);
   const [activeTemplate, setActiveTemplate] = useState<EditorTemplate>(createEmptyTemplate());
+  const [savedEditorSnapshot, setSavedEditorSnapshot] = useState<EditorTemplate>(createEmptyTemplate());
   const [selectedBuilderClaimTypeId, setSelectedBuilderClaimTypeId] = useState("");
   const [schemasByClaimTypeId, setSchemasByClaimTypeId] = useState<Record<string, UdfSchemaField[]>>({});
   const [savedSchemasByClaimTypeId, setSavedSchemasByClaimTypeId] = useState<Record<string, UdfSchemaField[]>>({});
@@ -559,6 +603,34 @@ export function ClaimsConfigPage({
   const [toast, setToast] = useState<ToastState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const serializeEditorTemplate = (template: EditorTemplate) =>
+    JSON.stringify({
+      ...template,
+      claimTypes: template.claimTypes.map((claimType) => ({
+        id: claimType.id,
+        serverClaimTypeId: claimType.serverClaimTypeId,
+        udfSchemaKey: claimType.udfSchemaKey,
+        name: claimType.name,
+        active: claimType.active,
+        capType: claimType.capType,
+        fixedCap: claimType.fixedCap,
+        conditionalDefaultCap: claimType.conditionalDefaultCap,
+        conditionalField: claimType.conditionalField,
+        conditions: claimType.conditions,
+        iconUrl: claimType.iconUrl,
+        approvalWorkflow: claimType.approvalWorkflow,
+        rejectionReasons: claimType.rejectionReasons,
+        perKmRateEnabled: claimType.perKmRateEnabled,
+        perKmRatePerKm: claimType.perKmRatePerKm,
+        perKmFieldKey: claimType.perKmFieldKey,
+      })),
+    });
+
+  const isEditorDirty = useMemo(
+    () => serializeEditorTemplate(activeTemplate) !== serializeEditorTemplate(savedEditorSnapshot),
+    [activeTemplate, savedEditorSnapshot],
+  );
+
   const claimsFlow = getWizardFlow(featureWizard, "claims");
   const claimsProgress = flowCompletion(claimsFlow);
 
@@ -574,6 +646,10 @@ export function ClaimsConfigPage({
     () => new Map(designations.map((designation) => [designation.id, designation.name] as const)),
     [designations],
   );
+
+  const payoutFinanceDesignationName = activeTemplate.payoutTrackingEnabled
+    ? designationNameById.get(activeTemplate.payoutFinanceDesignationId ?? "") || undefined
+    : undefined;
 
   function getConfigDisplayName(template: ClaimsTemplateDocument): string {
     if (template.isTemplate) return template.templateName;
@@ -709,6 +785,7 @@ export function ClaimsConfigPage({
       editorTemplate.claimTypes = draftClaimTypes;
     }
     setActiveTemplate(editorTemplate);
+    setSavedEditorSnapshot(editorTemplate);
     setConfigType(editorTemplate.configType);
     setSelectedBuilderClaimTypeId(editorTemplate.claimTypes[0]?.id ?? "");
     setFormErrors([]);
@@ -720,6 +797,60 @@ export function ClaimsConfigPage({
   function updateTemplate<K extends keyof EditorTemplate>(key: K, value: EditorTemplate[K]) {
     setActiveTemplate((prev) => ({ ...prev, [key]: value }));
     setFormErrors([]);
+  }
+
+  const projectAdminEscalationEnabled = activeTemplate.rules
+    ? activeTemplate.rules.projectAdminEscalationEnabled !== false
+    : activeTemplate.projectAdminEscalationEnabled !== false;
+
+  const hasRouteToProjectAdmin = Boolean(
+    activeTemplate.rules &&
+      (activeTemplate.rules.allLevelsSkippedAction === "PROJECT_ADMIN" ||
+        activeTemplate.rules.levels.some(
+          (level) =>
+            level.timeoutAction === "PROJECT_ADMIN" ||
+            level.noNextLevelAction === "PROJECT_ADMIN" ||
+            level.missingApproverAction === "PROJECT_ADMIN" ||
+            level.deactivatedApproverAction === "PROJECT_ADMIN",
+        )),
+  );
+
+  function handleProjectAdminEscalationChange(enabled: boolean) {
+    if (enabled) {
+      setActiveTemplate((prev) => ({
+        ...prev,
+        projectAdminEscalationEnabled: true,
+        rules: prev.rules ? { ...prev.rules, projectAdminEscalationEnabled: true } : prev.rules,
+      }));
+      setFormErrors([]);
+      return;
+    }
+
+    if (activeTemplate.rules) {
+      const { changes, next } = disableAdmin(activeTemplate.rules);
+      if (
+        changes.length &&
+        !window.confirm(
+          [
+            "Turn off Project Admin escalation?",
+            "Missing, silent or deactivated managers will no longer route claims to admins.",
+            ...changes,
+            "Claims already with the Project Admin stay there until they act.",
+          ].join("\n"),
+        )
+      ) {
+        return;
+      }
+      setActiveTemplate((prev) => ({
+        ...prev,
+        projectAdminEscalationEnabled: false,
+        rules: next,
+      }));
+      setFormErrors([]);
+      return;
+    }
+
+    updateTemplate("projectAdminEscalationEnabled", false);
   }
 
   function updateClaimType(id: string, patch: Partial<EditorClaimType>) {
@@ -755,7 +886,13 @@ export function ClaimsConfigPage({
     setAddClaimTypeOpen(false);
   }
 
-  async function handleSaveTemplate() {
+  function handleDiscardChanges() {
+    setActiveTemplate(savedEditorSnapshot);
+    setConfigType(savedEditorSnapshot.configType);
+    setFormErrors([]);
+  }
+
+  async function handleSaveTemplate(proceedToBuilder = true) {
     const errors = configType === 'template'
       ? [...validateTemplate(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)]
       : [...validateDirectConfig(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)];
@@ -897,17 +1034,19 @@ export function ClaimsConfigPage({
           }
         }
 
-        setActiveTemplate(prev => ({
-          ...prev,
-          savedRules: Boolean(prev.rules),
+        const nextActiveTemplate: EditorTemplate = {
+          ...activeTemplate,
+          savedRules: Boolean(activeTemplate.rules),
           id: nextTemplate.id,
           claimTypes: updatedClaimTypes,
-        }));
+        };
+        setActiveTemplate(nextActiveTemplate);
+        setSavedEditorSnapshot(nextActiveTemplate);
 
         removeDraftClaimTypes(projectId, nextTemplate.id);
         await load();
         setToast({ message: "Template saved successfully.", type: "success" });
-        setView("builder");
+        if (proceedToBuilder) setView("builder");
         
       } else {
         // DIRECT MODE: New logic
@@ -1004,16 +1143,18 @@ export function ClaimsConfigPage({
           }
         }
 
-        setActiveTemplate(prev => ({
-          ...prev,
-          savedRules: Boolean(prev.rules),
+        const nextActiveTemplate: EditorTemplate = {
+          ...activeTemplate,
+          savedRules: Boolean(activeTemplate.rules),
           id: savedConfig.id,
           claimTypes: updatedClaimTypes,
-        }));
+        };
+        setActiveTemplate(nextActiveTemplate);
+        setSavedEditorSnapshot(nextActiveTemplate);
 
         await load();
         setToast({ message: "Direct config saved successfully.", type: "success" });
-        setView("builder");
+        if (proceedToBuilder) setView("builder");
       }
     } catch (err) {
       setToast({
@@ -1371,6 +1512,7 @@ export function ClaimsConfigPage({
                 <ManagerEditor
                   types={activeTemplate.claimTypes.map(t => t.name)}
                   value={activeTemplate.rules}
+                  finance={payoutFinanceDesignationName}
                   locked={activeTemplate.savedRules}
                   legacy={activeTemplate.claimTypes.some(t => t.approvalWorkflow?.levels.length)}
                   onChange={rules => updateTemplate("rules", rules)}
@@ -2007,16 +2149,43 @@ export function ClaimsConfigPage({
                   ) : null}
                 </section>
 
-                <div className="claims-editorSaveBar">
-                  <button
-                    type="button"
-                    className="claims-primaryBtn"
-                    onClick={() => void handleSaveTemplate()}
-                    disabled={saving}
-                  >
-                    {saving ? "Saving…" : "Save & Proceed"}
-                  </button>
-                </div>
+                <ClaimsProjectAdminEscalationCard
+                  enabled={projectAdminEscalationEnabled}
+                  onEnabledChange={handleProjectAdminEscalationChange}
+                  hasRouteToProjectAdmin={hasRouteToProjectAdmin}
+                  timeoutDays={activeTemplate.projectAdminTimeoutDays ?? "7"}
+                  onTimeoutDaysChange={(value) => updateTemplate("projectAdminTimeoutDays", value)}
+                  timeoutAction={activeTemplate.projectAdminTimeoutAction ?? "AUTO_REJECT"}
+                  onTimeoutActionChange={(value) =>
+                    updateTemplate("projectAdminTimeoutAction", value)
+                  }
+                  attachmentRequired={activeTemplate.projectAdminAttachmentRequired !== false}
+                  onAttachmentRequiredChange={(required) =>
+                    updateTemplate("projectAdminAttachmentRequired", required)
+                  }
+                  defaultOpen={false}
+                />
+
+                <ClaimsEmployeeActionsCard
+                  withdrawPolicy={activeTemplate.withdrawPolicy ?? "NOT_ALLOWED"}
+                  onWithdrawPolicyChange={(policy) => updateTemplate("withdrawPolicy", policy)}
+                  defaultOpen={false}
+                />
+
+                <ClaimsPayoutTrackingCard
+                  enabled={Boolean(activeTemplate.payoutTrackingEnabled)}
+                  onEnabledChange={(checked) => updateTemplate("payoutTrackingEnabled", checked)}
+                  designations={designations}
+                  financeDesignationId={activeTemplate.payoutFinanceDesignationId ?? ""}
+                  onFinanceDesignationIdChange={(value) =>
+                    updateTemplate("payoutFinanceDesignationId", value)
+                  }
+                  allowRejectValidated={activeTemplate.payoutAllowRejectValidated !== false}
+                  onAllowRejectValidatedChange={(allow) =>
+                    updateTemplate("payoutAllowRejectValidated", allow)
+                  }
+                  defaultOpen={false}
+                />
               </div>
 
               <aside className="claims-editorSide">
@@ -2040,6 +2209,47 @@ export function ClaimsConfigPage({
                   </div>
                 </section>
               </aside>
+            </div>
+
+            <div className="claims-editorSaveBar" role="region" aria-label="Save actions">
+              <div className="claims-editorSaveBar__status">
+                {isEditorDirty ? (
+                  <>
+                    <span className="claims-editorSaveBar__dot" aria-hidden="true" />
+                    <AlertTriangle size={14} aria-hidden="true" />
+                    <span>Unsaved changes</span>
+                  </>
+                ) : (
+                  <span>All changes saved</span>
+                )}
+              </div>
+              <div className="claims-editorSaveBar__actions">
+                <button
+                  type="button"
+                  className="claims-saveBarBtn claims-saveBarBtn--discard"
+                  onClick={handleDiscardChanges}
+                  disabled={!isEditorDirty || saving}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  className="claims-saveBarBtn claims-saveBarBtn--save"
+                  onClick={() => void handleSaveTemplate(false)}
+                  disabled={saving}
+                >
+                  {saving ? "Saving…" : "Save"}
+                </button>
+                <button
+                  type="button"
+                  className="claims-saveBarBtn claims-saveBarBtn--proceed"
+                  onClick={() => void handleSaveTemplate(true)}
+                  disabled={saving}
+                >
+                  <ChevronRight size={15} aria-hidden="true" />
+                  <span>{saving ? "Saving…" : "Save & Proceed to Form Builder"}</span>
+                </button>
+              </div>
             </div>
           </div>
         ) : null}
