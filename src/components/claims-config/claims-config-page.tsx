@@ -32,6 +32,8 @@ import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { projectAdminBase } from "@/lib/nav/nav";
 import { ClaimsFormBuilderV2 } from "./claims-form-builder-v2";
+import { ClaimsConfigSettingsCard } from "./claims-config-settings-card";
+import { ClaimsTimeWindowCard } from "./claims-time-window-card";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
 import {
   markRejectionReasonsSaved,
@@ -547,6 +549,45 @@ export function ClaimsConfigPage({
     const designationName = designationNameById.get(designationId);
     return designationName ? `Direct - ${designationName}` : template.templateName;
   }
+
+  const overlappingConfigsByDesignationId = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const config of templates) {
+      if (activeTemplate.id && config.id === activeTemplate.id) continue;
+      const displayName = config.isTemplate
+        ? config.templateName
+        : (() => {
+            const desigId = config.designationId ?? config.applicableDesignations[0] ?? "";
+            const desigName = designationNameById.get(desigId);
+            return desigName ? `Direct - ${desigName}` : config.templateName;
+          })();
+      const ids = new Set<string>([
+        ...config.applicableDesignations,
+        ...(config.designationId ? [config.designationId] : []),
+      ]);
+      for (const id of ids) {
+        if (!id) continue;
+        const list = map.get(id) ?? [];
+        if (!list.includes(displayName)) list.push(displayName);
+        map.set(id, list);
+      }
+    }
+    return map;
+  }, [templates, activeTemplate.id, designationNameById]);
+
+  const configSettingsName =
+    configType === "direct"
+      ? activeTemplate.designationId
+        ? `Direct - ${designationNameById.get(activeTemplate.designationId) ?? activeTemplate.designationId}`
+        : ""
+      : activeTemplate.templateName;
+
+  const selectedSettingsDesignationIds =
+    configType === "template"
+      ? activeTemplate.designationIds
+      : activeTemplate.designationId
+        ? [activeTemplate.designationId]
+        : [];
 
   const activeConfigurationLabel =
     configType === "direct" && activeTemplate.designationId
@@ -1211,132 +1252,55 @@ export function ClaimsConfigPage({
                   </div>
                 </section>
 
-                <section className="claims-sectionCard">
-                  <div className="claims-sectionCard__head">
-                    <div>
-                      <p className="claims-sectionEyebrow">Basics</p>
-                      <h2>Configuration Details</h2>
-                    </div>
-                  </div>
-                  <div className="claims-fieldGrid two">
-                    {configType === 'template' && (
-                      <label className="claims-field">
-                        <span>Configuration Name</span>
-                        <input
-                          className="form-input"
-                          value={activeTemplate.templateName}
-                          onChange={(e) => updateTemplate("templateName", e.target.value)}
-                          placeholder="Executive Claims Config"
-                        />
-                      </label>
-                    )}
-                    <div className="claims-toggleSurface">
-                      <div>
-                        <strong>Module Status</strong>
-                        <p>Enable or disable claims for the assigned designations.</p>
-                      </div>
-                      <label className="toggle">
-                        <input
-                          type="checkbox"
-                          checked={activeTemplate.isModuleEnabled}
-                          onChange={(e) => updateTemplate("isModuleEnabled", e.target.checked)}
-                        />
-                        <span className="toggle-track" />
-                        <span className="toggle-thumb" />
-                      </label>
-                    </div>
-                  </div>
-                </section>
+                <ClaimsConfigSettingsCard
+                  mode={configType}
+                  configurationName={configSettingsName}
+                  onConfigurationNameChange={(value) => updateTemplate("templateName", value)}
+                  designations={designations}
+                  selectedDesignationIds={selectedSettingsDesignationIds}
+                  onSelectedDesignationIdsChange={(nextIds) => {
+                    if (configType === "template") {
+                      updateTemplate("designationIds", nextIds);
+                    } else {
+                      updateTemplate("designationId", nextIds[0] ?? "");
+                    }
+                  }}
+                  overlappingConfigsByDesignationId={overlappingConfigsByDesignationId}
+                  defaultOpen
+                />
+
+                
+
+                <ClaimsTimeWindowCard
+                  enabled={activeTemplate.backdateEnabled}
+                  allowedDays={activeTemplate.backdateDays}
+                  onEnabledChange={(checked) => updateTemplate("backdateEnabled", checked)}
+                  onAllowedDaysChange={(value) => updateTemplate("backdateDays", value)}
+                  defaultOpen
+                />
 
                 <section className="claims-sectionCard">
                   <div className="claims-sectionCard__head">
                     <div>
-                      <p className="claims-sectionEyebrow">Submission rules</p>
-                      <h2>Backdate Rules</h2>
+                      <p className="claims-sectionEyebrow">Basics</p>
+                      <h2>Module Status</h2>
                     </div>
                   </div>
                   <div className="claims-toggleSurface">
                     <div>
-                      <strong>Allow Backdated Claims</strong>
-                      <p>Let employees submit claims for past dates, up to the number of days below.</p>
+                      <strong>Module Status</strong>
+                      <p>Enable or disable claims for the assigned designations.</p>
                     </div>
                     <label className="toggle">
                       <input
                         type="checkbox"
-                        checked={activeTemplate.backdateEnabled}
-                        onChange={(e) => updateTemplate("backdateEnabled", e.target.checked)}
+                        checked={activeTemplate.isModuleEnabled}
+                        onChange={(e) => updateTemplate("isModuleEnabled", e.target.checked)}
                       />
                       <span className="toggle-track" />
                       <span className="toggle-thumb" />
                     </label>
                   </div>
-                  {activeTemplate.backdateEnabled ? (
-                    <label className="claims-field claims-field--compact">
-                      <span>Allowed Days (T-N)</span>
-                      <input
-                        className="form-input"
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={activeTemplate.backdateDays}
-                        onChange={(e) => updateTemplate("backdateDays", e.target.value)}
-                      />
-                    </label>
-                  ) : null}
-                </section>
-
-                <section className="claims-sectionCard">
-                  <div className="claims-sectionCard__head">
-                    <div>
-                      <p className="claims-sectionEyebrow">Access</p>
-                      <h2>{configType === 'template' ? 'Applicable Designations' : 'Target Designation'}</h2>
-                    </div>
-                  </div>
-                  {configType === 'template' ? (
-                    <div className="claims-designationChips">
-                      {designations.map((designation) => {
-                        const selected = activeTemplate.designationIds.includes(designation.id);
-                        return (
-                          <button
-                            key={designation.id}
-                            type="button"
-                            className={`claims-chipBtn${selected ? " selected" : ""}`}
-                            onClick={() =>
-                              updateTemplate(
-                                "designationIds",
-                                selected
-                                  ? activeTemplate.designationIds.filter((id) => id !== designation.id)
-                                  : [...activeTemplate.designationIds, designation.id],
-                              )
-                            }
-                          >
-                            {designation.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="claims-field">
-                      <label>
-                        <span>Select Designation <span className="claims-req">*</span></span>
-                        <select
-                          className="form-input"
-                          value={activeTemplate.designationId || ''}
-                          onChange={(e) => updateTemplate("designationId", e.target.value)}
-                        >
-                          <option value="">Select designation...</option>
-                          {designations.map((designation) => (
-                            <option key={designation.id} value={designation.id}>
-                              {designation.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <p className="claims-fieldHint">
-                        This config applies to this designation only and takes priority over templates.
-                      </p>
-                    </div>
-                  )}
                 </section>
 
                 <ManagerEditor
