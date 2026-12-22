@@ -6,11 +6,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarDays, Download, Filter, Loader2, Pencil, Play } from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
-import { orientReportService } from "@/lib/api/orient-report-service";
 import {
   isOrientProject,
   sourceKeyToOrientExportType,
-  ORIENT_PROJECT_ID,
   defaultOrientLoadDateRange,
 } from "@/lib/orient/orient-report.constants";
 import { useProjectContext } from "@/lib/project-admin/project-context";
@@ -192,9 +190,7 @@ export function ReportViewPage({
         config.primarySource?.sourceKey,
         config.outputSettings?.orientLayout,
       );
-      const useOrientApi = isOrientProject(projectCode) && !!orientType;
-      const orientProjectId =
-        contextProjectId || config.projectId || ORIENT_PROJECT_ID;
+      const useOrientLayout = isOrientProject(projectCode) && !!orientType;
 
       const timeout = setTimeout(() => {
         setLoadError(
@@ -203,16 +199,7 @@ export function ReportViewPage({
       }, 45000);
 
       try {
-        const result = useOrientApi
-          ? await orientReportService.executeReport({
-              exportType: orientType,
-              projectId: orientProjectId,
-              page: requestedPage,
-              pageSize,
-              fromDate: fromDate || undefined,
-              toDate: toDate || undefined,
-            })
-          : await reportConfigService.executeReport({
+        const result = await reportConfigService.executeReport({
               reportId,
               filters: config.primarySource?.sourceKey === "OD_PORTAL_VISITS"
                 ? { ...filterValues, visitView } : filterValues,
@@ -224,7 +211,7 @@ export function ReportViewPage({
         clearTimeout(timeout);
         setLoadError(null);
         setData(result.data || []);
-        if (result.columns?.length) {
+        if (result.columns) {
           const calculatedNames = new Set((config.calculatedFields || []).map((field) => field.fieldName));
           const selectedCalculatedColumns = (config.selectedColumns || []).filter((column) =>
             calculatedNames.has(column.fieldKey),
@@ -233,7 +220,7 @@ export function ReportViewPage({
           setColumns(
             result.columns
               .filter((column) =>
-                !calculatedNames.has(column.key) ||
+                useOrientLayout || !calculatedNames.has(column.key) ||
                 selectedCalculatedColumns.some((selected) =>
                   selected.fieldKey === column.key && selected.headerName === column.key,
                 ),
@@ -252,7 +239,7 @@ export function ReportViewPage({
                   sourceKey:
                     matched?.sourceKey || config.primarySource?.sourceKey || "",
                   headerName: c.key,
-                  order: matched?.order ?? i,
+                  order: useOrientLayout ? i : matched?.order ?? i,
                   fieldType: c.type as ReportSelectedColumn["fieldType"],
                   formatter: matched?.formatter,
                 };
@@ -273,7 +260,7 @@ export function ReportViewPage({
         setLoadingData(false);
       }
     },
-    [config, reportId, filterValues, page, pageSize, fromDate, toDate, showDateRange, projectCode, contextProjectId, exportSessionKey],
+    [config, reportId, filterValues, page, pageSize, fromDate, toDate, showDateRange, projectCode, exportSessionKey],
   );
 
   // Handle export — enqueue a job; session poll + banner handle the rest

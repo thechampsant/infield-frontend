@@ -5,6 +5,7 @@ import type { ReportOutputSettings } from "@/lib/api/report-config-service";
 interface SectionOutputSettingsProps {
   outputSettings: ReportOutputSettings;
   onChange: (settings: ReportOutputSettings) => void;
+  excelOnly?: boolean;
 }
 
 function RadioDot({ selected }: { selected: boolean }) {
@@ -25,6 +26,7 @@ function RadioDot({ selected }: { selected: boolean }) {
 export function SectionOutputSettings({
   outputSettings,
   onChange,
+  excelOnly = false,
 }: SectionOutputSettingsProps) {
   return (
     <div className="space-y-4">
@@ -40,7 +42,7 @@ export function SectionOutputSettings({
                 { value: "xls", label: "XLS", ext: ".xlsx" },
                 { value: "csv", label: "CSV", ext: ".csv" },
               ] as const
-            ).map((opt) => {
+            ).filter(opt => !excelOnly || opt.value === "xls").map((opt) => {
               const selected = outputSettings.fileFormat === opt.value;
               return (
                 <button

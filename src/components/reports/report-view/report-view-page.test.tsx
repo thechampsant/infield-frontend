@@ -72,6 +72,7 @@ type Element = ReactElement<{
   filter?: { controlType: string };
   onClick?: () => unknown;
   data?: Record<string, unknown>[];
+  columns?: { headerName: string }[];
   totalCount?: number;
   job?: ReportExportSnapshot["job"];
   preparing?: boolean;
@@ -211,10 +212,21 @@ describe("web report default selection and explicit actions", () => {
   it("uses the MTD defaults on the Orient Load path", async () => {
     const tree = await mount("PRJ-000021");
     await button(tree, "Load").props.onClick!();
-    expect(orientReportService.executeReport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      exportType: "attendance", projectId: "project-17", fromDate: "2026-11-01", toDate: "2026-11-05",
+    expect(reportConfigService.executeReport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      reportId: "report-1", fromDate: "2026-11-01", toDate: "2026-11-05",
     }));
-    expect(reportConfigService.executeReport).not.toHaveBeenCalled();
+    expect(orientReportService.executeReport).not.toHaveBeenCalled();
+  });
+
+  it("keeps the exact configured column labels and ordering returned by the Orient engine", async () => {
+    vi.mocked(reportConfigService.executeReport).mockResolvedValueOnce({
+      data: [{ "Employee Name": "Asha Rao", "05-02-2026 Hours": "8h 0m" }],
+      columns: [{ key: "Employee Name", type: "TXT" }, { key: "05-02-2026 Hours", type: "TXT" }],
+      meta: { totalCount: 1, page: 1, pageSize: 50, totalPages: 1 },
+    });
+    await button(await mount("PRJ-000021"), "Load").props.onClick!();
+    const table = elements(render("PRJ-000021")).find(element => element.props.onPageChange);
+    expect(table?.props.columns?.map(column => column.headerName)).toEqual(["Employee Name", "05-02-2026 Hours"]);
   });
 
   it.each([

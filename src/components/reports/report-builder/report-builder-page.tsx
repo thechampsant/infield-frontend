@@ -9,6 +9,9 @@ import {
   Eye,
   Loader2,
 } from "lucide-react";
+import { isOrientProject, sourceKeyToOrientExportType } from "@/lib/orient/orient-report.constants";
+import { initializeOrientSelection } from "@/lib/reports/orient-column-selection";
+import { formatReportDate } from "@/lib/reports/report-date-format";
 import { reportConfigService } from "@/lib/api/report-config-service";
 import { designationService } from "@/lib/api/designation-service";
 import { useProjectContext } from "@/lib/project-admin/project-context";
@@ -165,6 +168,12 @@ export function ReportBuilderPage({
 
   // Fields fetched from API
   const [primaryFields, setPrimaryFields] = useState<ReportFieldMetadata[]>([]);
+  const [orientFields, setOrientFields] = useState<ReportFieldMetadata[]>([]);
+  const [orientCatalogKey, setOrientCatalogKey] = useState<string | null>(null);
+  const [orientFieldsError, setOrientFieldsError] = useState<string | null>(null);
+  const orientLayout = isOrientProject(projectCode) ? sourceKeyToOrientExportType(primarySourceKey, outputSettings.orientLayout) : null;
+  const requiredOrientCatalogKey = orientLayout ? `${projectId}:${primarySourceKey}:${orientLayout}` : null;
+  const orientFieldsReady = !orientLayout || orientCatalogKey === requiredOrientCatalogKey;
   const [secondaryFields, setSecondaryFields] = useState<ReportFieldMetadata[]>(
     [],
   );
@@ -266,7 +275,7 @@ export function ReportBuilderPage({
       const nextJoinConfig = config.joinConfig || null;
       const nextDataScope = config.dataScope || {};
       const nextSelectedColumns: SelectedField[] = (
-        config.selectedColumns || []
+        [...(config.selectedColumns || [])].sort((left, right) => left.order - right.order)
       ).map((col) => ({
         fieldKey: col.fieldKey,
         sourceKey: col.sourceKey,
@@ -304,6 +313,8 @@ export function ReportBuilderPage({
       setJoinConfig(nextJoinConfig);
       setDataScope(nextDataScope);
       setSelectedColumns(nextSelectedColumns);
+      setOrientCatalogKey(null);
+      setOrientFieldsError(null);
       setCalculatedFieldsEnabled(nextCalcEnabled);
       if (nextCalcEnabled) {
         setCalculatedFields(nextCalcFields);
@@ -486,6 +497,31 @@ export function ReportBuilderPage({
   ]);
 
   useEffect(() => {
+    if (!projectId || !orientLayout || !requiredOrientCatalogKey || orientCatalogKey === requiredOrientCatalogKey || loading) return;
+    let mounted = true;
+    reportConfigService.getOrientFieldCatalog(projectId, primarySourceKey, orientLayout, reportId)
+      .then(catalog => {
+        if (!mounted) return;
+        if (!catalog) {
+          setOrientFieldsError("The custom report field catalog is unavailable.");
+          return;
+        }
+        setOrientFields(catalog.availableFields);
+        const initialized = initializeOrientSelection(catalog, outputSettings);
+        if (initialized) {
+          setSelectedColumns(initialized.selectedColumns);
+          setOutputSettings(current => ({ ...current, ...initialized.outputSettings }));
+        }
+        setOrientCatalogKey(requiredOrientCatalogKey);
+        setOrientFieldsError(null);
+      })
+      .catch(err => {
+        if (mounted) setOrientFieldsError(err instanceof Error ? err.message : "Unable to load custom report fields.");
+      });
+    return () => { mounted = false; };
+  }, [projectId, primarySourceKey, orientLayout, requiredOrientCatalogKey, orientCatalogKey, outputSettings, reportId, loading]);
+
+  useEffect(() => {
     if (!secondaryEnabled || !secondarySourceKey) {
       return;
     }
@@ -533,6 +569,10 @@ export function ReportBuilderPage({
     (sourceKey: string, collectionName: string) => {
       setPrimarySourceKey(sourceKey);
       setPrimaryCollectionName(collectionName);
+      setOrientCatalogKey(null);
+      setOrientFieldsError(null);
+      const nextLayout = isOrientProject(projectCode) ? sourceKeyToOrientExportType(sourceKey) : null;
+      setOutputSettings(current => ({ ...current, orientLayout: nextLayout || undefined, orientColumnsInitialized: undefined, ...(nextLayout ? { fileFormat: "xls" as const } : {}) }));
       // Remove columns/filters belonging to old primary source
       setSelectedColumns((prev) =>
         prev.filter((c) => c.sourceKey !== primarySourceKey),
@@ -542,7 +582,7 @@ export function ReportBuilderPage({
       );
       setFormConfigId("");
     },
-    [primarySourceKey],
+    [primarySourceKey, projectCode],
   );
 
   // ─── Handle form change: drop the previous form's question columns ────────
@@ -599,6 +639,8 @@ export function ReportBuilderPage({
   const validate = useCallback(
     (isDraft: boolean): boolean => {
       const newErrors: Record<string, string> = {};
+      if (!orientFieldsReady) newErrors.selectedColumns = orientFieldsError || "Wait for the custom report fields to load.";
+
 
       if (!isDraft) {
         if (!reportName.trim()) {
@@ -617,7 +659,7 @@ export function ReportBuilderPage({
           newErrors.selectedColumns = "At least one column must be selected.";
         }
         if (
-          secondaryEnabled &&
+          secondaryEnabled && !orientLayout &&
           (!joinConfig?.primaryKeyField || !joinConfig?.secondaryKeyField)
         ) {
           newErrors.joinKey = "Both join key fields are required.";
@@ -627,7 +669,7 @@ export function ReportBuilderPage({
       setErrors(newErrors);
       return Object.keys(newErrors).length === 0;
     },
-    [reportName, accessRoles, primarySourceKey, formConfigId, selectedColumns, secondaryEnabled, joinConfig],
+    [reportName, accessRoles, primarySourceKey, formConfigId, selectedColumns, secondaryEnabled, joinConfig, orientLayout, orientFieldsReady, orientFieldsError],
   );
 
   // ─── Build config payload ─────────────────────────────────────────────────
@@ -767,6 +809,10 @@ export function ReportBuilderPage({
   }, [effectiveAutoSaveStatus, router, baseUrl]);
 
   const handlePreview = useCallback(async () => {
+    if (!orientFieldsReady) {
+      setErrors({ selectedColumns: orientFieldsError || "Wait for the custom report fields to load." });
+      return;
+    }
     if (selectedColumns.length === 0) {
       setErrors({ selectedColumns: "Select at least one column before previewing." });
       return;
@@ -775,6 +821,13 @@ export function ReportBuilderPage({
     setIsPreviewing(true);
     setErrors({});
     try {
+      if (orientLayout) {
+        const payload = buildPayload("draft");
+        const result = await reportConfigService.previewDraft({ projectId: payload.projectId, config: payload });
+        setPreviewData({ columns: result.columns || [], data: result.data || [] });
+        setPreviewOpen(true);
+        return;
+      }
       let activeReportId = reportId;
 
       // Preview reads the saved config, so persist the columns currently on screen first.
@@ -810,7 +863,7 @@ export function ReportBuilderPage({
     } finally {
       setIsPreviewing(false);
     }
-  }, [selectedColumns, reportId, buildPayload, status, currentSnapshot]);
+  }, [selectedColumns, reportId, buildPayload, status, currentSnapshot, orientFieldsReady, orientFieldsError, orientLayout]);
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
@@ -915,10 +968,25 @@ export function ReportBuilderPage({
             title="Base Dataset"
             subtitle="Select primary and secondary data sources"
           >
+          {orientLayout && primarySourceKey === "ATTENDANCE" && (
+            <label className="mb-4 block text-sm font-medium text-gray-700">
+              Orient report layout
+              <select className="ml-3 rounded-md border border-gray-300 px-3 py-2 text-sm" value={orientLayout}
+                onChange={event => {
+                  setOrientCatalogKey(null);
+                  setOrientFieldsError(null);
+                  setOutputSettings(current => ({ ...current, orientLayout: event.target.value, orientColumnsInitialized: undefined }));
+                }}>
+                <option value="attendance">Attendance Report</option>
+                <option value="attendance-daily-status">Attendance 2 (Daily Status)</option>
+              </select>
+            </label>
+          )}
           <SectionBaseDataset
             dataSources={dataSources}
             primarySourceKey={primarySourceKey}
             secondaryEnabled={secondaryEnabled}
+            customLayout={!!orientLayout}
             secondarySourceKey={secondarySourceKey}
             joinConfig={joinConfig}
             dataScope={dataScope}
@@ -952,17 +1020,21 @@ export function ReportBuilderPage({
                 : undefined
             }
           >
+          {orientLayout && !orientFieldsReady && <p className="mb-3 text-sm text-[#3a5272]">{orientFieldsError || "Loading custom report fields…"}</p>}
+          {orientLayout && orientFieldsReady && selectedColumns.some(column => !orientFields.some(field => field.fieldKey === column.fieldKey)) && (
+            <p className="mb-3 text-sm text-amber-700">Some saved fields are no longer available. Review their selection before publishing.</p>
+          )}
           <SectionFieldsColumns
-              primaryFields={visiblePrimaryFields}
+              primaryFields={orientLayout ? orientFields : visiblePrimaryFields}
             primarySourceKey={primarySourceKey}
-              secondaryFields={visibleSecondaryFields}
+              secondaryFields={orientLayout ? [] : visibleSecondaryFields}
             secondarySourceKey={secondarySourceKey}
-            calculatedFields={calculatedFieldsEnabled ? calculatedFields : []}
+            calculatedFields={!orientLayout && calculatedFieldsEnabled ? calculatedFields : []}
             selectedColumns={selectedColumns}
             onSelectionChange={setSelectedColumns}
             errors={errors}
           />
-          <div className="mt-6 border-t border-[#eef3f9] pt-5">
+          {!orientLayout && <div className="mt-6 border-t border-[#eef3f9] pt-5">
             <h4 className="mb-3 text-sm font-bold text-[#0c1929]">Calculated Fields</h4>
             <SectionCalculatedFields
               enabled={calculatedFieldsEnabled}
@@ -990,7 +1062,7 @@ export function ReportBuilderPage({
                 })),
               ]}
             />
-          </div>
+          </div>}
         </SectionCard>
 
           {/* Section 4: Filters */}
@@ -1022,7 +1094,8 @@ export function ReportBuilderPage({
           >
           <SectionOutputSettings
             outputSettings={outputSettings}
-            onChange={setOutputSettings}
+            onChange={settings => setOutputSettings(orientLayout ? { ...settings, fileFormat: "xls" } : settings)}
+            excelOnly={!!orientLayout}
           />
         </SectionCard>
 
@@ -1137,15 +1210,17 @@ export function ReportBuilderPage({
                               val === ""
                             ) {
                               display = "-";
+                            } else if (["DATE", "DATETIME", "TIME"].includes(col.type.toUpperCase())) {
+                              display = formatReportDate(val, col.type.toLowerCase() as "date" | "datetime" | "time");
                             } else if (
                               typeof val === "object" &&
                               val !== null
                             ) {
                               const obj = val as Record<string, unknown>;
                               if (typeof obj.full_iso === "string")
-                                display = obj.full_iso.split("T")[0];
+                                display = formatReportDate(obj);
                               else if (typeof obj.datejs === "string")
-                                display = obj.datejs.split("T")[0];
+                                display = formatReportDate(obj);
                               else display = JSON.stringify(val).slice(0, 50);
                             } else if (
                               typeof val === "number" &&
