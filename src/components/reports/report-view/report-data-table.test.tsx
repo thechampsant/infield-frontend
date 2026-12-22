@@ -152,15 +152,15 @@ describe("ReportDataTable", () => {
         fieldType: "DATE",
         formatter: { type: "date", timezone: "Asia/Kolkata" },
       }],
-      data: [{ "Exit Date": "-" }, { "Exit Date": "Jun 25, 2026" }],
-      totalCount: 2,
+      data: [{ "Exit Date": "-" }, { "Exit Date": "Jun 25, 2026" }, { "Exit Date": "05-02-2026" }, { "Exit Date": "21-12-2026" }],
+      totalCount: 4,
       page: 1,
       pageSize: 50,
       onPageChange: vi.fn(),
     });
 
     const cells = elements(tree).filter((el) => el.type === "td");
-    expect(cells.map(elementsText)).toEqual(["-", "Jun 25, 2026"]);
+    expect(cells.map(elementsText)).toEqual(["-", "25-06-2026", "05-02-2026", "21-12-2026"]);
   });
 
   it("formats only the Havells regularization summary counts as whole numbers", () => {
