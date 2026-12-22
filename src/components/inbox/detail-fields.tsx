@@ -1,5 +1,7 @@
 "use client";
 
+import { historyAction, historyActor } from "@/lib/inbox-claim-display";
+
 import type { ReactNode } from "react";
 import { Paperclip } from "lucide-react";
 import type {
@@ -79,9 +81,9 @@ export function DetailFields({
             {history.map((entry, idx) => (
               <li key={`${entry.action}-${entry.actionDate}-${idx}`} className="ibx-history-item">
                 <div className="ibx-history-meta">
-                  <strong style={{ textTransform: "capitalize" }}>{entry.action}</strong>
+                  <strong>{historyAction(entry.action)}</strong>
                   {" · "}
-                  {entry.performedBy?.displayName || "Approver"}
+                  {historyActor(entry.action, entry.performedBy?.displayName)}
                   {entry.actionDate ? ` · ${formatDateTime(entry.actionDate)}` : ""}
                 </div>
                 {entry.remarks ? (

@@ -1,5 +1,7 @@
 "use client";
 
+import { managerDeadline, movementLabel } from "@/lib/inbox-claim-display";
+
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -71,6 +73,7 @@ export function AssignedRow({
   const showApprove = pending && canApprove(item, now);
   const showReject = pending && canReject(item, now);
   const closed = pending && isApprovalWindowClosed(item, now);
+  const deadline = managerDeadline(details ?? item);
   const cutoff = item.monthlyApprovalCutoffAt ? `${formatApprovalCutoff(item.monthlyApprovalCutoffAt)} IST` : undefined;
   const fields = inboxSubmissionFields(meta.fields ?? [], item.moduleData);
   const detailsFields = cutoff ? [...fields, { label: "Approval cutoff", value: cutoff }] : fields;
@@ -109,8 +112,9 @@ export function AssignedRow({
         <td className="ibx-muted">{formatDate(item.submittedDate)}</td>
         <td>
           <span className={`ibx-status ${statusClass(item.currentStatus)}`}>
-            {statusLabel(item.currentStatus)}
+            {movementLabel(item, details?.approvalHistory) ?? statusLabel(item.currentStatus)}
           </span>
+          {deadline && <div className="ibx-age mt-1">Due {deadline}</div>}
           {cutoff && <div className="ibx-age mt-1">Cutoff {cutoff}</div>}
           {closed && <div className="ibx-age mt-1" role="status">Approval window closed</div>}
         </td>

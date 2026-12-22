@@ -1,5 +1,7 @@
 "use client";
 
+import { historyAction, historyActor, managerDeadline, movementLabel } from "@/lib/inbox-claim-display";
+
 import { useCallback, useEffect, useState } from "react";
 import { Modal } from "@/components/project-admin/shared/modal";
 import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
@@ -105,7 +107,8 @@ function SortHeader({
 
 function paSlaCell(item: InboxItem): { label: string; bg: string; color: string } {
   if (item.routingReason === "manager") {
-    return { label: item.slaStatus, ...(SLA_COLORS[item.slaStatus] ?? SLA_COLORS.OnTime) };
+    const deadline = managerDeadline(item);
+    return { label: deadline ? item.slaStatus + " · Due " + deadline : item.slaStatus, ...(SLA_COLORS[item.slaStatus] ?? SLA_COLORS.OnTime) };
   }
   if (item.routingReason === "sla_escalated") {
     return {
@@ -694,6 +697,7 @@ export function InboxItemsPage({ projectId, projectName }: InboxItemsPageProps) 
                   </div>
                   <span style={{ fontSize: 13, color: "#334155", textTransform: "capitalize" }}>
                     {item.requestType}
+                    {movementLabel(item) && <small style={{ display: "block", textTransform: "none" }}>{movementLabel(item)}</small>}
                   </span>
                   <span style={{ fontSize: 12, color: "#475569" }}>
                     {item.submittedDate ? formatDateTime(item.submittedDate) : "—"}
@@ -1009,7 +1013,7 @@ function DetailContent({ item }: { item: InboxItem }) {
               fontWeight: 500,
             }}
           >
-            {statusCfg?.displayLabel ?? item.currentStatus.replace(/_/g, " ")}
+            {movementLabel(item, history) ?? statusCfg?.displayLabel ?? item.currentStatus.replace(/_/g, " ")}
           </span>
           {whyStyles.map((whyStyle) => (
             <span
@@ -1108,9 +1112,9 @@ function DetailContent({ item }: { item: InboxItem }) {
                 }}
               >
                 <div>
-                  <strong style={{ textTransform: "capitalize" }}>{entry.action}</strong>
+                  <strong>{historyAction(entry.action)}</strong>
                   {" · "}
-                  {entry.performedBy?.displayName || "Approver"}
+                  {historyActor(entry.action, entry.performedBy?.displayName)}
                   {entry.actionDate ? ` · ${formatDateTime(entry.actionDate)}` : ""}
                 </div>
                 {entry.remarks ? (

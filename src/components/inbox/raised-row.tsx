@@ -1,5 +1,7 @@
 "use client";
 
+import { historyActor, movementLabel } from "@/lib/inbox-claim-display";
+
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -30,7 +32,7 @@ function DecisionRow({ item }: { item: RaisedByMeItem }) {
   if (item.currentStatus === "Approved") {
     return (
       <div className="ibx-decision approved">
-        Approved by {lastAction?.approverName ?? "approver"}
+        Approved by {historyActor(lastAction?.action ?? "", lastAction?.approverName)}
         {lastAction?.actionDate ? ` · ${formatDateTime(lastAction.actionDate)}` : ""}
       </div>
     );
@@ -39,7 +41,7 @@ function DecisionRow({ item }: { item: RaisedByMeItem }) {
   if (item.currentStatus === "Rejected") {
     return (
       <div className="ibx-decision rejected">
-        Rejected by {lastAction?.approverName ?? "approver"}
+        Rejected by {historyActor(lastAction?.action ?? "", lastAction?.approverName)}
         {lastAction?.actionDate ? ` · ${formatDateTime(lastAction.actionDate)}` : ""}
         {item.rejectionReason && (
           <div className="ibx-reject-reason">Reason: {item.rejectionReason}</div>
@@ -128,7 +130,7 @@ export function RaisedRow({
         <td className="ibx-muted">{formatDate(item.submittedDate)}</td>
         <td>
           <span className={`ibx-status ${statusClass(item.currentStatus)}`}>
-            {statusLabel(item.currentStatus)}
+            {movementLabel(item, details?.approvalHistory) ?? statusLabel(item.currentStatus)}
           </span>
         </td>
         <td onClick={(e) => e.stopPropagation()}>
