@@ -43,6 +43,7 @@ interface RawUser {
   dateOfJoining?: string;
   dateOfExit?: string;
   reportees?: unknown[];
+  manager2Id?: string | null;
   [key: string]: unknown;
 }
 
@@ -50,7 +51,7 @@ interface RawUser {
 const KNOWN_USER_KEYS = new Set([
   "_id", "id", "__v", "email", "firstName", "lastName", "fullName", "phoneNumber",
   "employeeId", "designation", "status", "isActive", "udfData",
-  "createdAt", "updatedAt", "doj", "dateOfJoining", "dateOfExit", "reportees",
+  "createdAt", "updatedAt", "doj", "dateOfJoining", "dateOfExit", "reportees", "manager2Id",
   "projectId", "accountId", "accountName", "password", "role",
 ]);
 
@@ -177,6 +178,7 @@ function normalizeUser(raw: RawUser): ProjectUser {
     status: normalizeStatus(raw),
     udfs: normalizeUdfData(Object.keys(mergedUdf).length > 0 ? mergedUdf : undefined),
     reporteeIds: normalizeReferenceIds(raw.reportees),
+    manager2Id: typeof raw.manager2Id === "string" ? raw.manager2Id.trim() || undefined : undefined,
   };
 }
 

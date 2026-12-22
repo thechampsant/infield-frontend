@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useRef } from "react";
 import {
   blocking,
   disableAdmin,
@@ -20,15 +20,7 @@ const actions = {
 };
 type Action = keyof typeof actions;
 const fallback = ["AUTO_REJECT", "AUTO_APPROVE", "PROJECT_ADMIN"] as const;
-export function ManagerEditor({
-  value: r,
-  onChange,
-  types,
-  finance,
-  visit = false,
-  legacy = false,
-  locked = false,
-}: {
+type ManagerEditorProps = {
   value?: Rules;
   onChange: (v?: Rules) => void;
   types: string[];
@@ -36,8 +28,86 @@ export function ManagerEditor({
   visit?: boolean;
   legacy?: boolean;
   locked?: boolean;
-}) {
-  const [notice, message] = useState("");
+};
+
+function ProjectAdminEscalation({ value, onChange, legacy, visit }: ManagerEditorProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const helpId = useId();
+  const enabled = value?.projectAdminEscalationEnabled !== false;
+  const { changes, next } = disableAdmin(value ?? newRules());
+
+  function toggle() {
+    if (!enabled && value) {
+      onChange({ ...value, projectAdminEscalationEnabled: true });
+    } else if (changes.length) {
+      dialog.current?.showModal();
+    } else {
+      onChange(next);
+    }
+  }
+
+  return (
+    <section className={styles.panel} aria-label="Project Admin escalation">
+      <div className={styles.switchRow}>
+        <h3>Project Admin escalation</h3>
+        <button
+          className={styles.switch}
+          type="button"
+          role="switch"
+          aria-label="Send claims to the Project Admin"
+          aria-checked={enabled}
+          aria-describedby={helpId}
+          onClick={toggle}
+        >
+          {enabled ? "On" : "Off"}
+          <span className={styles.track} aria-hidden="true" />
+        </button>
+      </div>
+      <p id={helpId} aria-live="polite">
+        {enabled
+          ? "Send claims to the Project Admin’s web inbox when a manager is missing, inactive or overdue."
+          : "Project Admin escalation is off. New claims follow the manager rules below. Turn escalation on to use Send to Project Admin."}
+      </p>
+      <small>Attendance and leave keep their own escalation settings.</small>
+      <dialog ref={dialog} className={styles.confirm} aria-labelledby={titleId}>
+        <h3 id={titleId}>Turn off Project Admin escalation?</h3>
+        <p>New claims will follow these rules when you save this configuration.</p>
+        {!value && (
+          <p className={styles.warn}>
+            {legacy
+              ? "Saving will replace the existing approval workflow with shared manager levels."
+              : "This will set up Manager 1 as the first approval level."}
+            {" "}Review the levels for {visit ? "visit claims" : "all claim types"} before saving.
+          </p>
+        )}
+        <ul>{changes.map((change, index) => <li key={index}>{change}</li>)}</ul>
+        {blocking(next) && !next.blockMessage.trim() && (
+          <p>Enter a message for employees whose submission is blocked before saving.</p>
+        )}
+        <p>Claims already with the Project Admin stay there until they act.</p>
+        <div className={styles.actions}>
+          <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
+          <button type="button" onClick={() => {
+            dialog.current?.close();
+            onChange(next);
+          }}>Turn off escalation</button>
+        </div>
+      </dialog>
+    </section>
+  );
+}
+
+export function ManagerEditor(props: ManagerEditorProps) {
+  return (
+    <>
+      <ProjectAdminEscalation {...props} />
+      <ApprovalLevels {...props} />
+    </>
+  );
+}
+
+function ApprovalLevels({ value: r, onChange, types, finance, visit, legacy, locked }: ManagerEditorProps) {
   const title = visit ? "Visit claims · Approval levels" : "Approval levels · All claim types";
   if (!r)
     return (
@@ -234,45 +304,6 @@ export function ManagerEditor({
           />
         </label>
       )}
-      <h3>Project Admin escalation</h3>
-      <p>Existing configurations default to on. Attendance and leave keep their own escalation.</p>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={r.projectAdminEscalationEnabled}
-          onChange={(e) => {
-            if (e.target.checked) {
-              patch({ projectAdminEscalationEnabled: true });
-              message("");
-              return;
-            }
-            const { changes, next } = disableAdmin(r);
-            if (
-              changes.length &&
-              !window.confirm(
-                [
-                  "Turn off Project Admin escalation?",
-                  "Missing, silent or deactivated managers will no longer route claims to admins.",
-                  ...changes,
-                  "Claims already with the Project Admin stay there until they act.",
-                ].join("\n"),
-              )
-            )
-              return;
-            onChange(next);
-            message("Project Admin escalation off");
-          }}
-        />
-        Send claims to the Project Admin
-      </label>
-      {!r.projectAdminEscalationEnabled && (
-        <p className={styles.info}>
-          Claims never go to the Project Admin. Turn on Project Admin escalation to use “Send to Project
-          Admin”.
-        </p>
-      )}
-      <span role="status">{notice}</span>
       {!visit && (
         <small>
           Visit claims use the levels in Visits › Claims. Finance and payout settings come from this
@@ -282,10 +313,7 @@ export function ManagerEditor({
       {!locked && (
         <button
           type="button"
-          onClick={() => {
-            message("");
-            onChange(undefined);
-          }}
+          onClick={() => onChange(undefined)}
         >
           Discard shared rules and return to previous setup
         </button>

@@ -1,34 +1,35 @@
 "use client";
 import { useState } from "react";
 import { projectUsersService } from "@/lib/api/project-users-service";
-import { userReporteeMappingService as mappings } from "@/lib/api/user-reportee-mapping-service";
 import styles from "./manager-editor.module.css";
 
 type Users = Awaited<ReturnType<typeof projectUsersService.listAllByProject>>;
 type Person = Pick<
   Users[number],
-  "backendId" | "designationId" | "designation" | "id" | "name" | "status" | "employeeCode"
+  "backendId" | "designationId" | "designation" | "id" | "name" | "status" | "employeeCode" | "reporteeIds" | "manager2Id"
 >;
 const categories = ["Both mapped", "L1 only", "L2 only", "Neither"] as const;
 export function coverage(
   users: Person[],
   designations: string[],
-  edges: Map<string, string[]>,
   configuration: string,
 ) {
   const active = new Map(
     users.filter((u) => u.status === "active" && u.backendId).map((u) => [u.backendId, u]),
   );
-  const manager = (id: string) => {
-    const ids = edges.get(id);
-    return ids?.length === 1 && ids[0] !== id ? active.get(ids[0]) : undefined;
-  };
+  // L1 is stored on the direct manager. L2 is stored on the employee, even without L1.
+  const direct = new Map<string, Person | null>();
+  for (const manager of active.values()) {
+    for (const id of new Set(manager.reporteeIds)) {
+      if (manager.backendId !== id) direct.set(id, direct.has(id) ? null : manager);
+    }
+  }
   return [...active.values()]
     .filter((u) => u.designationId && designations.includes(u.designationId))
     .map((u) => {
-      const first = manager(u.backendId!);
-      const second = first?.backendId ? manager(first.backendId) : undefined;
-      const l2 = second && second.backendId !== u.backendId && second !== first ? second : undefined;
+      const first = direct.get(u.backendId);
+      const second = u.manager2Id ? active.get(u.manager2Id) : undefined;
+      const l2 = second !== u && second !== first ? second : undefined;
       return [
         u.name,
         u.employeeCode || u.id,
@@ -36,28 +37,13 @@ export function coverage(
         configuration,
         first?.name ?? "",
         l2?.name ?? "",
-        first ? (l2 ? categories[0] : categories[1]) : categories[3],
+        first ? (l2 ? categories[0] : categories[1]) : l2 ? categories[2] : categories[3],
       ];
     });
 }
 async function fetchCoverage(project: string, designations: string[], config: string) {
   const users = await projectUsersService.listAllByProject(project);
-  const edges = new Map<string, string[]>();
-  // The paged mapping summaries only include sample names. Load IDs for mapped managers.
-  for (let page = 1; ; page++) {
-    const result = await mappings.listPage(project, page, 100, undefined, "mapped", "active");
-    for (let i = 0; i < result.data.length; i += 4) {
-      await Promise.all(
-        result.data.slice(i, i + 4).map(async (m) => {
-          for (const id of await mappings.getMappedReporteeIds(project, m.userId)) {
-            edges.set(id, [...(edges.get(id) ?? []), m.userId]);
-          }
-        }),
-      );
-    }
-    if (page >= result.meta.totalPages) break;
-  }
-  return coverage(users, designations, edges, config);
+  return coverage(users, designations, config);
 }
 function download(rows: string[][]) {
   // SpreadsheetML string cells keep employee codes intact and never evaluate formulas.
@@ -68,7 +54,7 @@ function download(rows: string[][]) {
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;");
   const table = [
-    ["Employee", "Code", "Designation", "Configuration", "L1", "L2 (inferred)", "Status"],
+    ["Employee", "Code", "Designation", "Configuration", "L1", "L2", "Status"],
     ...rows,
   ]
     .map(
@@ -121,31 +107,32 @@ function CoverageView({
   }
   return (
     <section className={styles.panel}>
-      <h3>Approver coverage · Hierarchy estimate</h3>
+      <h3>Approver coverage</h3>
       <p>
-        Active users in the selected designations. L2 is inferred from L1’s manager. The current map cannot
-        identify L2-only employees. Ambiguous mappings count as missing.
+        Check active employees in the selected designations. Manager 1 and Manager 2 are read
+        independently from the Reportee Map. An inactive manager, self-mapping or repeated L2 counts as missing.
       </p>
       <button type="button" disabled={busy || !designations.some(Boolean)} onClick={refresh}>
         {busy ? "Checking…" : "Check coverage"}
       </button>
       {rows && (
         <>
-          <p>
-            {categories
-              .map(
-                (c, i) => c + ": " + (i === 2 ? "unavailable" : rows.filter((row) => row[6] === c).length),
-              )
-              .join(" · ")}
-          </p>
+          <dl className={styles.coverage} aria-live="polite">
+            {categories.map(category => (
+              <div key={category}>
+                <dt>{category}</dt>
+                <dd>{rows.filter(row => row[6] === category).length}</dd>
+              </div>
+            ))}
+          </dl>
           <button
             type="button"
             onClick={() => {
               download(rows.filter((row) => row[6] !== categories[0]));
-              message("Coverage gaps exported for Excel.");
+              message("Exported employees missing L1, L2 or both.");
             }}
           >
-            Export list · Excel XML
+            Export missing mappings for Excel
           </button>
         </>
       )}

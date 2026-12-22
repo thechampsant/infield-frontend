@@ -1,3 +1,4 @@
+import { projectUsersService } from "../api/project-users-service";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { disableAdmin, loadRules, newLevel, newRules, readLevel, validateRules } from "./manager-rules";
 import { apiClient } from "../api/api-client";
@@ -100,22 +101,23 @@ describe("shared manager rules", () => {
       timeLimitDays: 10,
     });
   });
-  it("excludes a circular L2 from the hierarchy estimate", () => {
-    const users = ["A", "B", "C"].map((id) => ({
-      id,
-      backendId: id,
-      name: id,
-      status: "active" as const,
-      designation: "Test",
-      designationId: id,
-    }));
-    const edges = new Map([
-      ["A", ["B"]],
-      ["B", ["A"]],
+  it("reads independent Reportee Map slots and excludes inactive, self and duplicate managers", async () => {
+    const employee = (id: string, manager2Id?: string) => ({
+      _id: id, employeeId: id, firstName: id, designation: { _id: "staff", name: "Staff" }, manager2Id,
+    });
+    vi.spyOn(apiClient, "get").mockResolvedValue([
+      employee("both", "B"), employee("only2", "B"), employee("only1"), employee("neither"),
+      employee("self", "self"), employee("duplicate", "A"), employee("inactive", "C"),
+      { _id: "A", firstName: "A", reportees: ["both", "only1", "duplicate"].map(userId => ({ userId })) },
+      { _id: "B", firstName: "B", reportees: [{ userId: "A" }] },
+      { _id: "C", firstName: "C", isActive: false },
     ]);
-    expect(coverage(users, ["A"], edges, "test")[0][6]).toBe("L1 only");
-    edges.set("B", ["C"]);
-    expect(coverage(users, ["A"], edges, "test")[0][6]).toBe("Both mapped");
+    const users = await projectUsersService.listAllByProject("project");
+    expect(users[0].udfs).not.toHaveProperty("manager2Id");
+    expect(coverage(users, ["staff"], "Travel").map(row => row.slice(4))).toEqual([
+      ["A", "B", "Both mapped"], ["", "B", "L2 only"], ["A", "", "L1 only"],
+      ["", "", "Neither"], ["", "", "Neither"], ["A", "", "L1 only"], ["", "", "Neither"],
+    ]);
   });
 });
 
@@ -124,6 +126,24 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ManagerEditor } from "@/components/approval/manager-editor";
 
 describe("manager editor", () => {
+  it.each([false, true])("shows escalation before setup and after saving, visit = %s", visit => {
+    const render = (value?: ReturnType<typeof newRules>) => renderToStaticMarkup(
+      createElement(ManagerEditor, { visit, value, legacy: true, types: ["Travel"], onChange: () => {} }),
+    );
+    const initial = render();
+    expect(initial.match(/role="switch"/g)).toHaveLength(1);
+    expect(initial).toContain('aria-checked="true"');
+    expect(initial).toContain("Saving will replace the existing approval workflow");
+    expect(initial).toContain("All skipped → Block submission");
+    expect(initial).toContain("Cancel");
+    const off = disableAdmin(newRules()).next;
+    off.blockMessage = "Contact HR";
+    const saved = loadRules(sharedPayload(off), off.levels);
+    expect(render(saved)).toContain('aria-checked="false"');
+    expect(render(saved)).toContain("Contact HR");
+    expect(render({ ...off, projectAdminEscalationEnabled: true })).toContain('aria-checked="true"');
+  });
+
   it("renders two rows, a block message and the fallback only where needed", () => {
     const value = disableAdmin(newRules()).next;
     value.levels.push(newLevel(1));

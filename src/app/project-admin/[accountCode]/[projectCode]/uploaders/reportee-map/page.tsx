@@ -239,17 +239,15 @@ export default function ReporteeMapPage() {
       >
         <strong>How it works:</strong>
         <ol style={{ margin: "8px 0 0", paddingLeft: 20 }}>
-          <li>Use Assign to map reportees on-screen, or download the template for bulk edits</li>
-          <li>Fill in <code>managerEmployeeId</code> and <code>reporteeEmployeeId</code> — one manager→reportee pair per row (e.g. A→B on one row, A→C on the next)</li>
-          <li>Upload the file — each employee’s existing manager mapping will be replaced after validation</li>
+          <li>Use Assign for direct managers, or download the Excel template to edit both manager levels.</li>
+          <li>Enter one <code>reporteeEmployeeId</code> per row. Use <code>managerEmployeeId</code> for L1 and <code>manager2EmployeeId</code> for L2.</li>
+          <li>Leave L2 blank to keep its current mapping. Enter <code>-</code> to remove L2.</li>
+          <li><strong>Leaving L1 blank while setting L2 removes any existing direct manager.</strong> Include the current L1 ID to keep it.</li>
         </ol>
         <p style={{ margin: "8px 0 0", fontSize: 13 }}>
-          Note: Do not put multiple reportees in one cell. Reportees must have a lower designation level than their manager.
-          Only employees specified in the upload are updated; other team members are kept.
-          To remove a reportee, use Edit on the manager&apos;s row, or set No manager in Users → Edit.
-          An existing manager is automatically replaced. Assigning the same employee to different managers in one file rejects all assignments for that employee. Valid entries are processed even when other entries fail. Rows with an empty reportee cell are rejected.
-          Inactive users are accepted and appear in red on Template, Export, and this table.
-          Deactivating a user still clears their mapping. Live team reports still ignore inactive users.
+          Each employee must have a lower designation level than their direct manager. Conflicting rows for
+          the same employee are rejected. Other valid rows are processed. Inactive users appear in red and
+          cannot approve claims. An L2 who is the employee or the same person as L1 counts as missing.
         </p>
       </div>
 

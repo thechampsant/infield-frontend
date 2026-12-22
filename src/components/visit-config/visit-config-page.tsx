@@ -1,4 +1,5 @@
 "use client";
+import { ManagerCoverage } from "@/components/approval/manager-coverage";
 import { ManagerEditor } from "@/components/approval/manager-editor";
 import { cleanLevel, loadRules, readLevel, settings, validateRules, type Rules } from "@/lib/approval/manager-rules";
 
@@ -1054,6 +1055,9 @@ export function VisitConfigPage({
                     <span className={`visit-status ${config.status}`}>{config.status}</span>
                     <h2>{designations.find((item) => item.id === config.designationId)?.name ?? config.designationId}</h2>
                     <p>{config.visitType === "direct" ? "Direct visit" : config.storeMappingMode === "pjp" ? "PJP store visit" : "Direct-store visit"} · {config.journeyTabs.filter((tab) => tab.isActive).length} tabs</p>
+                    {config.daySummaryMode !== "od_visit" && (
+                      <p>Project Admin escalation: {config.projectAdminEscalationEnabled === false ? "Off" : "On"}</p>
+                    )}
                   </div>
                   <div className="visit-card-actions">
                     <button onClick={() => void startEdit(config)}>Edit</button>
@@ -1260,6 +1264,9 @@ export function VisitConfigPage({
                         {!isOdDaySummary && <ManagerEditor visit types={["Visit claims"]} value={editor.rules}
                           legacy={approval.approvalLevels.length > 0} locked={editor.savedRules}
                           onChange={rules => setEditor(current => ({...current, rules}))} />}
+                        {!isOdDaySummary && editor.rules && (
+                          <ManagerCoverage projectId={projectId} configuration="Visits › Claims" designations={editor.designationIds} />
+                        )}
                         {(isOdDaySummary || !editor.rules) && <>
                         <div className="visit-approval-list">
                           {approval.approvalLevels.map((level, index) => (

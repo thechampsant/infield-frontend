@@ -85,3 +85,99 @@
 .panel span:empty {
   display: none;
 }
+
+.coverage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.coverage div {
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--bg-muted, #f4f7fa);
+}
+.coverage dt {
+  font-size: 13px;
+}
+.coverage dd {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.switchRow,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.panel .switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 0 4px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+}
+.panel .switch:focus-visible {
+  outline: 2px solid var(--claims-blue, #175487);
+  outline-offset: 3px;
+}
+.panel .track:empty {
+  display: flex;
+  width: 44px;
+  height: 24px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #64748b;
+}
+.track::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0003;
+}
+.switch[aria-checked="true"] .track:empty {
+  background: var(--claims-green, #008364);
+  justify-content: flex-end;
+}
+.confirm {
+  margin: auto;
+  width: min(460px, calc(100% - 32px));
+  padding: 24px;
+  color: inherit;
+  background: var(--surface, white);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 16px 60px #11244233;
+}
+.confirm::backdrop {
+  background: #0f203e70;
+}
+.panel .confirm > * + * {
+  margin-top: 14px;
+}
+.confirm ul {
+  list-style: disc;
+  padding-left: 20px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.actions button:last-child {
+  background: #175487;
+  border-color: #175487;
+  color: white;
+}
