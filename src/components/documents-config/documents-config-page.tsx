@@ -16,6 +16,7 @@ import { documentsConfigModuleKey, documentsConfigService, type DocumentsConfigu
 
 import { useAuth } from "@/lib/auth/auth-context";
 import { canManageModules } from "@/lib/auth/permissions";
+import { subAdminAccess } from "@/lib/auth/sub-admin";
 
 type View = "list" | "editor";
 
@@ -68,7 +69,8 @@ interface DocumentsConfigPageProps {
 
 export function DocumentsConfigPage({ projectId }: DocumentsConfigPageProps) {
   const { user } = useAuth();
-  const canManage = canManageModules(user);
+  const canManage = canManageModules(user, "resources");
+  const canView = canManage || Boolean(subAdminAccess(user)?.modules.resources);
   const [view, setView] = useState<View>("list");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -85,7 +87,7 @@ export function DocumentsConfigPage({ projectId }: DocumentsConfigPageProps) {
   const [conflictDesignationIds, setConflictDesignationIds] = useState<string[]>([]);
 
   const load = useCallback(async () => {
-    if (!canManage) return;
+    if (!canView) return;
     setLoading(true);
     setLoadError(null);
     try {
@@ -113,7 +115,7 @@ export function DocumentsConfigPage({ projectId }: DocumentsConfigPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [projectId, canManage]);
+  }, [projectId, canView]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -239,7 +241,7 @@ export function DocumentsConfigPage({ projectId }: DocumentsConfigPageProps) {
     [load, projectId],
   );
 
-  if (!canManage) return <div className="pa-info-banner">You do not have permission to manage Documents configurations.</div>;
+  if (!canView) return <div className="pa-info-banner">You do not have permission to manage Documents configurations.</div>;
 
   if (loading) {
     return (
@@ -357,10 +359,14 @@ export function DocumentsConfigPage({ projectId }: DocumentsConfigPageProps) {
         <div className="sp-empty">
           <FolderOpen size={28} aria-hidden="true" />
           <h2>No Documents configurations yet</h2>
-          <p>Create the first configuration and select the applicable designations.</p>
-          <button type="button" className="btn btn-primary" onClick={startCreate}>
-            <Plus size={15} /> Create configuration
-          </button>
+          {canManage ? (
+            <>
+              <p>Create the first configuration and select the applicable designations.</p>
+              <button type="button" className="btn btn-primary" onClick={startCreate}>
+                <Plus size={15} /> Create configuration
+              </button>
+            </>
+          ) : null}
         </div>
       ) : (
         <div className="sp-config-grid">
@@ -376,31 +382,35 @@ export function DocumentsConfigPage({ projectId }: DocumentsConfigPageProps) {
                 <p className="sp-config-designations">
                   {designationNames(config.applicableDesignations, designations)}
                 </p>
-                <div className="sp-card-actions">
-                  <button
-                    type="button"
-                    disabled={togglingConfigId === config.id}
-                    onClick={() => void toggleConfigActivation(config, !enabled)}
-                  >
-                    <Power size={15} /> {togglingConfigId === config.id ? "Saving..." : enabled ? "Disable" : "Enable"}
-                  </button>
-                  <button type="button" onClick={() => startEdit(config)}>
-                    <Pencil size={15} /> Edit
-                  </button>
-                  <button type="button" onClick={() => void cloneConfig(config)}>
-                    <Copy size={15} /> Clone
-                  </button>
-                  <button type="button" className="danger" onClick={() => setConfirmDelete(config)}>
-                    <Trash2 size={15} /> Delete
-                  </button>
-                </div>
+                {canManage ? (
+                  <div className="sp-card-actions">
+                    <button
+                      type="button"
+                      disabled={togglingConfigId === config.id}
+                      onClick={() => void toggleConfigActivation(config, !enabled)}
+                    >
+                      <Power size={15} /> {togglingConfigId === config.id ? "Saving..." : enabled ? "Disable" : "Enable"}
+                    </button>
+                    <button type="button" onClick={() => startEdit(config)}>
+                      <Pencil size={15} /> Edit
+                    </button>
+                    <button type="button" onClick={() => void cloneConfig(config)}>
+                      <Copy size={15} /> Clone
+                    </button>
+                    <button type="button" className="danger" onClick={() => setConfirmDelete(config)}>
+                      <Trash2 size={15} /> Delete
+                    </button>
+                  </div>
+                ) : null}
               </article>
             );
           })}
 
-          <button type="button" className="sp-add-config" onClick={startCreate}>
-            <Plus size={18} /> Add new configuration
-          </button>
+          {canManage ? (
+            <button type="button" className="sp-add-config" onClick={startCreate}>
+              <Plus size={18} /> Add new configuration
+            </button>
+          ) : null}
         </div>
       )}
 

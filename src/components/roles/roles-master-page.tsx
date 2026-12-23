@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatApiError } from "@/lib/api";
 import { roleService, type BackendRole, type BulkRoleResult } from "@/lib/api/role-service";
 import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
+import { Allow } from "@/components/auth/allow";
 import { MasterExportBanners } from "@/components/project-admin/uploaders/master-export-banners";
 import {
   UploadAuditHistoryButton,
@@ -166,21 +167,25 @@ export function RolesMasterPage({ projectId, projectName }: Props) {
           </div>
         </div>
         <div className="pg-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleTemplate}
-          >
-            ↓ Template
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {uploading ? "Uploading..." : "↑ Bulk Upload"}
-          </button>
+          <Allow adminOnly>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleTemplate}
+            >
+              ↓ Template
+            </button>
+          </Allow>
+          <Allow adminOnly>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploading ? "Uploading..." : "↑ Bulk Upload"}
+            </button>
+          </Allow>
           <input
             ref={fileInputRef}
             type="file"
@@ -194,21 +199,25 @@ export function RolesMasterPage({ projectId, projectName }: Props) {
             kinds={["roles"]}
             refreshToken={historyRefresh}
           />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleExport}
-            disabled={masterExport.preparing}
-          >
-            {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setAddOpen(true)}
-          >
-            + Add Role
-          </button>
+          <Allow action="EXPORT">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleExport}
+              disabled={masterExport.preparing}
+            >
+              {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
+            </button>
+          </Allow>
+          <Allow adminOnly>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setAddOpen(true)}
+            >
+              + Add Role
+            </button>
+          </Allow>
         </div>
       </div>
 

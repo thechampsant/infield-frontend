@@ -54,4 +54,12 @@ describe("projectAdminDrawerNav", () => {
 
     expect(reports?.children?.map((c) => c.key)).toEqual(["all-reports", "favorites"]);
   });
+
+  it("lists Sub-admins only when asked for", () => {
+    const labels = (options: Parameters<typeof projectAdminDrawerNav>[2]) =>
+      projectAdminDrawerNav("ACC", "PRJ", options).map((item) => item.label);
+
+    expect(labels({ adminAccess: ["reports"] })).not.toContain("Sub-admins");
+    expect(labels({ adminAccess: ["reports"], subAdmins: true })).toContain("Sub-admins");
+  });
 });
