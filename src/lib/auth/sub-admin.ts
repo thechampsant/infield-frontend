@@ -50,6 +50,18 @@ const CARD_MODULE: Record<string, string> = {
   "profile-documents": "resources",
 };
 
+/** Modules whose requests a sub-admin can approve. */
+export const APPROVAL_MODULES = ["attendance", "leave", "claims", "visit", "sales", "stock"];
+
+/** The Inbox needs the Approve requests action and a module that has requests. */
+export function subAdminCanApprove(user?: BackendUser | null): boolean {
+  const access = subAdminAccess(user);
+  return Boolean(
+    access?.actions.includes("APPROVE_REQUESTS") &&
+      APPROVAL_MODULES.some((module) => access.modules[module]),
+  );
+}
+
 function pagePath(pathname: string): string | null {
   const match = /^\/project-admin\/[^/]+\/[^/]+(?:\/(.*))?$/.exec(pathname);
   return match ? (match[1] ?? "").replace(/\/+$/, "") : null;
@@ -66,6 +78,7 @@ export function subAdminPageAccess(
   if (!access || path === null) return "NONE";
   // The project's front door only redirects to the first page they can open.
   if (path === "") return "EDIT";
+  if (path === "inbox-items") return subAdminCanApprove(user) ? "EDIT" : "NONE";
   if (path === "modules") {
     return Object.keys(access.modules).some((module) => SETUP_MODULES.has(module))
       ? "EDIT"

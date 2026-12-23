@@ -11,6 +11,7 @@ import {
   LogOut,
   ChevronDown,
   ChevronLeft,
+  Inbox,
   LayoutGrid,
   LayoutDashboard,
   RefreshCw,
@@ -40,7 +41,7 @@ import { projectHasVisibleSyncJobs } from "@/lib/api/integration-sync-service";
 import { ApiError } from "@/lib/api/api-client";
 import { canAccessOverview } from "@/lib/overview/access";
 import { useSubAdminsMenu } from "@/hooks/use-sub-admins-menu";
-import { isSubAdmin } from "@/lib/auth/sub-admin";
+import { isSubAdmin, subAdminCanApprove } from "@/lib/auth/sub-admin";
 
 const ICONS = {
   users: Users,
@@ -100,7 +101,7 @@ export function ProjectAdminDrawer({
   const pathname = usePathname() ?? "/";
   const { user } = useAuth();
   const showBackToProjects = canNavigateBackToProjects(user);
-  // Connect, inbox, overview and sync jobs are not part of any access profile.
+  // Connect, overview and sync jobs are not part of any access profile. Inbox has its own link below.
   const limitedLogin = isSubAdmin(user);
   const showSubAdmins = useSubAdminsMenu(projectId, user);
   const { connectCount } = useConnectBadge(projectId, !limitedLogin);
@@ -383,6 +384,19 @@ export function ProjectAdminDrawer({
             </Link>
           );
         })}
+
+        {subAdminCanApprove(user) && (
+          <Link
+            href={`${base}/inbox-items`}
+            className={`pa-nav-link${pathname.includes("/inbox-items") ? " active" : ""}`}
+            title="Inbox"
+          >
+            <span style={{ flexShrink: 0 }}>
+              <Inbox size={18} />
+            </span>
+            {expanded && <span>Inbox</span>}
+          </Link>
+        )}
 
         {dynamicItems.length > 0 && (
           <>

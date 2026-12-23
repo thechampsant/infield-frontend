@@ -5,7 +5,7 @@ import type {
   RbacModule,
   SensitiveAction,
 } from "@/lib/api/rbac-service";
-import type { PageAccess } from "@/lib/auth/sub-admin";
+import { APPROVAL_MODULES, type PageAccess } from "@/lib/auth/sub-admin";
 
 export const UPLOADERS: Array<{ key: string; label: string }> = [
   { key: "users", label: "Users" },
@@ -23,6 +23,11 @@ export const ACTIONS: Array<{ key: SensitiveAction; label: string; note: string 
   { key: "EXPORT", label: "Export data", note: "Download Excel files" },
   { key: "BULK_UPLOAD", label: "Bulk upload", note: "Needs Edit on Uploaders" },
   { key: "DEACTIVATE_USERS", label: "Deactivate users", note: "Needs Edit on Uploaders" },
+  {
+    key: "APPROVE_REQUESTS",
+    label: "Approve requests",
+    note: "New requests that reach the Project Admin. Ones already waiting stay with the Project Admin. Needs View or Edit on Attendance, Leave, Claims, Visit, Sales or Stock",
+  },
 ];
 
 export function levelOf(profile: Pick<AccessProfileInput, "grants">, module: string): PageAccess {
@@ -49,9 +54,11 @@ export function actionAllowed(
   profile: Pick<AccessProfileInput, "grants">,
   action: SensitiveAction,
 ): boolean {
-  return action === "EXPORT"
-    ? profile.grants.length > 0
-    : levelOf(profile, "uploaders") === "EDIT";
+  if (action === "EXPORT") return profile.grants.length > 0;
+  if (action === "APPROVE_REQUESTS") {
+    return APPROVAL_MODULES.some((module) => levelOf(profile, module) !== "NONE");
+  }
+  return levelOf(profile, "uploaders") === "EDIT";
 }
 
 export function profileErrors(profile: AccessProfileInput): Partial<Record<"name" | "grants" | "uploaders", string>> {
