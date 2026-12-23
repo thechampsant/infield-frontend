@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, ImageIcon, MapPin, X } from "lucide-react";
+import { formatReportDate } from "@/lib/reports/report-date-format";
 import type { ReportSelectedColumn } from "@/lib/api/report-config-service";
 
 interface ReportDataTableProps {
@@ -280,35 +281,9 @@ function formatCellValue(
       }
     }
 
-    // ISTDateInfo: show full_iso as-is (e.g. Claim Date)
-    if (typeof obj.full_iso === "string") {
-      return obj.full_iso.trim() || MISSING_CELL;
-    }
-
-    // Has a datejs ISO string (UTC date)
-    if (typeof obj.datejs === "string") {
-      try {
-        return new Date(obj.datejs).toLocaleDateString("en-IN", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        });
-      } catch {
-        return obj.datejs;
-      }
-    }
-
-    // Has a datetime timestamp
-    if (typeof obj.datetime === "number") {
-      try {
-        return new Date(obj.datetime).toLocaleDateString("en-IN", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        });
-      } catch {
-        return String(obj.datetime);
-      }
+    if (obj.full_iso || obj.datejs || obj.datetimejs || obj.datetime || obj.iso) {
+      const kind = formatterType === "datetime" || fieldType.toUpperCase() === "DATETIME" ? "datetime" : formatterType === "time" ? "time" : "date";
+      return formatReportDate(value, kind, column.formatter?.timezone);
     }
 
     // Has a name field (generic named object)
@@ -323,17 +298,9 @@ function formatCellValue(
     return entries || JSON.stringify(obj);
   }
 
-  // Date (string / Date only — objects handled above)
-  if ((fieldType === "DATE" || fieldType === "date") && value) {
-    try {
-      return new Date(value as string).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch {
-      return String(value);
-    }
+  const dateKind = formatterType || fieldType.toLowerCase();
+  if (dateKind === "date" || dateKind === "datetime" || dateKind === "time") {
+    return formatReportDate(value, dateKind, column.formatter?.timezone);
   }
 
   return String(value);

@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BarChart3,
+  Copy,
   Eye,
   FileText,
   MoreVertical,
@@ -56,6 +57,8 @@ function ReportCard({
   onClick,
   onEdit,
   onDelete,
+  onClone,
+  cloning,
   isMenuOpen,
   onMenuOpen,
   onMenuClose,
@@ -67,6 +70,8 @@ function ReportCard({
   onClick: (reportId: string) => void;
   onEdit: (reportId: string) => void;
   onDelete: (reportId: string) => void;
+  onClone?: (reportId: string) => void;
+  cloning?: boolean;
   isMenuOpen: boolean;
   onMenuOpen: (reportId: string) => void;
   onMenuClose: () => void;
@@ -191,6 +196,21 @@ function ReportCard({
                     <Pencil className="h-4 w-4 text-gray-400" />
                     Edit
                   </button>
+                  {onClone && (
+                    <button
+                      type="button"
+                      disabled={cloning}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onMenuClose();
+                        onClone(reportId);
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[#3a5272] hover:bg-[#f7fafd] disabled:opacity-50"
+                    >
+                      <Copy className="h-4 w-4 text-gray-400" />
+                      {cloning ? "Cloning…" : "Clone"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -238,6 +258,10 @@ export function ReportListingPage({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("all");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const pendingClones = useRef(new Set<string>());
+  const [cloningIds, setCloningIds] = useState<string[]>([]);
+  const [cloneFeedback, setCloneFeedback] = useState<{ message: string; error: boolean } | null>(null);
+  const canClone = ["SUPER_ADMIN", "ACCOUNT_ADMIN", "PROJECT_ADMIN"].includes(user?.role || "");
 
   // Load reports
   useEffect(() => {
@@ -317,6 +341,25 @@ export function ReportListingPage({
     },
     [router, baseUrl],
   );
+
+  const handleClone = useCallback(async (sourceId: string) => {
+    if (pendingClones.current.has(sourceId)) return;
+    pendingClones.current.add(sourceId);
+    setCloningIds(Array.from(pendingClones.current));
+    setCloneFeedback(null);
+    try {
+      const clone = await reportConfigService.cloneConfig(sourceId);
+      setReports(previous => [clone, ...previous.filter(report => (report._id || report.id) !== (clone._id || clone.id))]);
+      handleTabSelect("all");
+      notifyReportsChanged();
+      setCloneFeedback({ message: `Created draft "${clone.reportName}".`, error: false });
+    } catch (err) {
+      setCloneFeedback({ message: err instanceof Error ? err.message : "Failed to clone report.", error: true });
+    } finally {
+      pendingClones.current.delete(sourceId);
+      setCloningIds(Array.from(pendingClones.current));
+    }
+  }, [handleTabSelect]);
 
   const handleDelete = useCallback(async (reportId: string) => {
     const confirmed = window.confirm(
@@ -423,6 +466,12 @@ export function ReportListingPage({
         </>
       )}
 
+      {cloneFeedback && (
+        <p role={cloneFeedback.error ? "alert" : "status"} className={`mb-4 rounded-lg border px-4 py-3 text-sm ${cloneFeedback.error ? "border-red-200 bg-red-50 text-red-700" : "border-green-200 bg-green-50 text-green-700"}`}>
+          {cloneFeedback.message}
+        </p>
+      )}
+
       {/* Content */}
       {loading ? (
         <div className="flex items-center justify-center rounded-xl border border-[#dde6f0] bg-white py-12">
@@ -457,6 +506,8 @@ export function ReportListingPage({
                 onClick={handleReportClick}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
+                onClone={canClone ? handleClone : undefined}
+                cloning={cloningIds.includes(reportId)}
                 isMenuOpen={openMenuId === reportId}
                 onMenuOpen={setOpenMenuId}
                 onMenuClose={() => setOpenMenuId(null)}

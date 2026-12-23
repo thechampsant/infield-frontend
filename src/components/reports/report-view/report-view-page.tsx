@@ -7,11 +7,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarDays, Download, Filter, Loader2, Pencil, Play } from "lucide-react";
 import { reportConfigService } from "@/lib/api/report-config-service";
-import { orientReportService } from "@/lib/api/orient-report-service";
 import {
   isOrientProject,
   sourceKeyToOrientExportType,
-  ORIENT_PROJECT_ID,
   defaultOrientLoadDateRange,
 } from "@/lib/orient/orient-report.constants";
 import { useOptionalAuth } from "@/lib/auth/auth-context";
@@ -205,15 +203,15 @@ export function ReportViewPage({
         config.primarySource?.sourceKey,
         config.outputSettings?.orientLayout,
       );
-      const useOrientApi = isOrientProject(projectCode) && !!orientType;
-      const orientProjectId =
-        contextProjectId || config.projectId || ORIENT_PROJECT_ID;
-      const effectiveFromDate = fromDate || undefined;
-      const effectiveToDate = toDate || undefined;
-      const effectiveFilters =
-        config.primarySource?.sourceKey === "OD_PORTAL_VISITS"
+      const useOrientLayout = isOrientProject(projectCode) && !!orientType;
+
+      const query = {
+        filters: config.primarySource?.sourceKey === "OD_PORTAL_VISITS"
           ? { ...filterValues, visitView }
-          : { ...filterValues };
+          : { ...filterValues },
+        fromDate: showDateRange ? fromDate || undefined : undefined,
+        toDate: showDateRange ? toDate || undefined : undefined,
+      };
 
       const timeout = setTimeout(() => {
         setLoadError(
@@ -222,32 +220,17 @@ export function ReportViewPage({
       }, 45000);
 
       try {
-        const result = useOrientApi
-          ? await orientReportService.executeReport({
-              exportType: orientType,
-              projectId: orientProjectId,
-              page: requestedPage,
-              pageSize,
-              fromDate: effectiveFromDate,
-              toDate: effectiveToDate,
-            })
-          : await reportConfigService.executeReport({
-              reportId,
-              filters: effectiveFilters,
-              page: requestedPage,
-              pageSize,
-              fromDate: showDateRange ? fromDate || undefined : undefined,
-              toDate: showDateRange ? toDate || undefined : undefined,
-            });
+        const result = await reportConfigService.executeReport({
+          reportId,
+          ...query,
+          page: requestedPage,
+          pageSize,
+        });
+        setLoadedQuery(query);
         clearTimeout(timeout);
         setLoadError(null);
         setData(result.data || []);
-        setLoadedQuery({
-          filters: effectiveFilters,
-          fromDate: effectiveFromDate,
-          toDate: effectiveToDate,
-        });
-        if (result.columns?.length) {
+        if (result.columns) {
           const calculatedNames = new Set((config.calculatedFields || []).map((field) => field.fieldName));
           const selectedCalculatedColumns = (config.selectedColumns || []).filter((column) =>
             calculatedNames.has(column.fieldKey),
@@ -256,7 +239,7 @@ export function ReportViewPage({
           setColumns(
             result.columns
               .filter((column) =>
-                !calculatedNames.has(column.key) ||
+                useOrientLayout || !calculatedNames.has(column.key) ||
                 selectedCalculatedColumns.some((selected) =>
                   selected.fieldKey === column.key && selected.headerName === column.key,
                 ),
@@ -275,7 +258,7 @@ export function ReportViewPage({
                   sourceKey:
                     matched?.sourceKey || config.primarySource?.sourceKey || "",
                   headerName: c.key,
-                  order: matched?.order ?? i,
+                  order: useOrientLayout ? i : matched?.order ?? i,
                   fieldType: c.type as ReportSelectedColumn["fieldType"],
                   formatter: matched?.formatter,
                 };
@@ -296,33 +279,29 @@ export function ReportViewPage({
         setLoadingData(false);
       }
     },
-    [config, reportId, filterValues, page, pageSize, fromDate, toDate, showDateRange, projectCode, contextProjectId, exportSessionKey],
+    [config, reportId, filterValues, page, pageSize, fromDate, toDate, showDateRange, projectCode, exportSessionKey],
   );
 
   // Handle export — enqueue a job; session poll + banner handle the rest
   const handleExport = useCallback(async () => {
     if (!config || !exportProjectId || !exportSessionKey) return;
-    const exportBehaviour = config.outputSettings?.exportBehaviour;
-    const useLoadedSnapshot = exportBehaviour === "load-then-export" && loadedQuery !== null;
-    const effectiveFilters = useLoadedSnapshot ? loadedQuery.filters : filterValues;
-    const effectiveFromDate = useLoadedSnapshot
-      ? loadedQuery.fromDate
-      : (fromDate || undefined);
-    const effectiveToDate = useLoadedSnapshot
-      ? loadedQuery.toDate
-      : (toDate || undefined);
+    const query = config.outputSettings?.exportBehaviour === "load-then-export" && loadedQuery
+      ? loadedQuery
+      : {
+          filters: filterValues,
+          fromDate: showDateRange ? fromDate || undefined : undefined,
+          toDate: showDateRange ? toDate || undefined : undefined,
+        };
 
     await startReportExport({
       sessionKey: exportSessionKey,
       projectId: exportProjectId,
       reportId,
-      filters: effectiveFilters,
+      ...query,
       format: config.outputSettings?.fileFormat || "xls",
-      fromDate: showDateRange ? fromDate || undefined : undefined,
-      toDate: showDateRange ? toDate || undefined : undefined,
       estimatedTotal: totalCount > 0 ? totalCount : undefined,
     });
-  }, [config, reportId, filterValues, fromDate, toDate, showDateRange, exportProjectId, exportSessionKey, totalCount]);
+  }, [config, reportId, filterValues, fromDate, toDate, showDateRange, loadedQuery, exportProjectId, exportSessionKey, totalCount]);
 
   const handleDownloadReady = useCallback(() => {
     if (!exportSessionKey) return;

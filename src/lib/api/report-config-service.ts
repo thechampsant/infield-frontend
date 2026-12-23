@@ -63,6 +63,12 @@ export interface ReportSelectedColumn {
   formatter?: ReportValueFormatterConfig;
 }
 
+export interface OrientReportFieldCatalog {
+  layout: string;
+  availableFields: ReportFieldMetadata[];
+  selectedColumns: ReportSelectedColumn[];
+}
+
 export interface ReportCalculatedField {
   fieldName: string;
   formula: string;
@@ -85,6 +91,7 @@ export interface ReportOutputSettings {
   fileNamePattern?: string;
   /** Orient-only fixed Excel layout; routes the report regardless of its name. */
   orientLayout?: string;
+  orientColumnsInitialized?: boolean;
 }
 
 export interface ReportDateFilterConfig {
@@ -178,7 +185,7 @@ export interface CreateReportConfigInput {
   status: "draft" | "published";
 }
 
-export interface UpdateReportConfigInput extends Partial<CreateReportConfigInput> {}
+export type UpdateReportConfigInput = Partial<CreateReportConfigInput>;
 
 export interface ExecuteReportParams {
   reportId: string;
@@ -300,6 +307,17 @@ export const reportConfigService = {
     return apiClient.get<ReportFormBuilderForm[]>(
       `${BASE}/data-sources/FORM_BUILDER/forms?projectId=${encodeURIComponent(projectId)}`,
     );
+  },
+
+  async getOrientFieldCatalog(projectId: string, sourceKey: string, layout?: string, reportId?: string): Promise<OrientReportFieldCatalog | null> {
+    const query = new URLSearchParams({ projectId, sourceKey });
+    if (layout) query.set("layout", layout);
+    if (reportId) query.set("reportId", reportId);
+    return apiClient.get<OrientReportFieldCatalog | null>(`${BASE}/config/orient-fields?${query}`);
+  },
+
+  async cloneConfig(reportId: string): Promise<ReportConfigDocument> {
+    return apiClient.post<ReportConfigDocument>(`${BASE}/config/${encodeURIComponent(reportId)}/clone`, {});
   },
 
   /** Create a new report configuration */

@@ -16,6 +16,10 @@ export type OrientExportType =
 /** Matches backend ORIENT_LAYOUTS (report_configs.outputSettings.orientLayout). */
 const ORIENT_LAYOUT_EXPORT_TYPES: Record<string, OrientExportType> = {
   "attendance-daily-status": "attendance-daily-status",
+  attendance: "attendance",
+  claims: "claims",
+  leave: "leave",
+  "visit-claims": "visit-claims",
 };
 
 export function isOrientProject(projectCode: string): boolean {

@@ -191,6 +191,10 @@ export interface RandomAttendanceConfigDto {
   tillTime: string | null;
   maxNotificationsPerDay: number;
   responseWindowMinutes: number;
+  /** Times the same check is pushed while unanswered, the first included. 1 = no repeats. */
+  repeatAlertCount?: number;
+  /** Minutes between two pushes of the same check. */
+  repeatIntervalMinutes?: number;
   expiredWindowMessage: string;
   /** Regularization for missed random checks. Approval, window and auto rules come from `regularization`. */
   missedRegularization?: MissedRandomAttendanceRegularizationDto;
@@ -327,6 +331,8 @@ export interface AttendanceConfigForm {
   randomAttendanceTillTime: string;
   randomAttendanceMaxNotificationsPerDay: number;
   randomAttendanceResponseWindowMinutes: number;
+  randomAttendanceRepeatAlertCount: number;
+  randomAttendanceRepeatIntervalMinutes: number;
   randomAttendanceExpiredWindowMessage: string;
   randomMissedRegEnabled: boolean;
   randomMissedRegReasonOptions: RegularizationReasonOptionForm[];
@@ -477,6 +483,8 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   randomAttendanceTillTime: "18:00",
   randomAttendanceMaxNotificationsPerDay: 1,
   randomAttendanceResponseWindowMinutes: 15,
+  randomAttendanceRepeatAlertCount: 1,
+  randomAttendanceRepeatIntervalMinutes: 5,
   randomAttendanceExpiredWindowMessage: DEFAULT_RANDOM_ATTENDANCE_EXPIRED_MESSAGE,
   randomMissedRegEnabled: false,
   randomMissedRegReasonOptions: [],
@@ -709,6 +717,12 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
     randomAttendanceResponseWindowMinutes:
       doc.randomAttendance?.responseWindowMinutes ??
       DEFAULT_CONFIG_FORM.randomAttendanceResponseWindowMinutes,
+    randomAttendanceRepeatAlertCount:
+      doc.randomAttendance?.repeatAlertCount ??
+      DEFAULT_CONFIG_FORM.randomAttendanceRepeatAlertCount,
+    randomAttendanceRepeatIntervalMinutes:
+      doc.randomAttendance?.repeatIntervalMinutes ??
+      DEFAULT_CONFIG_FORM.randomAttendanceRepeatIntervalMinutes,
     randomAttendanceExpiredWindowMessage:
       doc.randomAttendance?.expiredWindowMessage ??
       DEFAULT_CONFIG_FORM.randomAttendanceExpiredWindowMessage,
@@ -863,6 +877,8 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
       tillTime: form.randomAttendanceEnabled ? form.randomAttendanceTillTime : null,
       maxNotificationsPerDay: form.randomAttendanceMaxNotificationsPerDay,
       responseWindowMinutes: form.randomAttendanceResponseWindowMinutes,
+      repeatAlertCount: form.randomAttendanceRepeatAlertCount,
+      repeatIntervalMinutes: form.randomAttendanceRepeatIntervalMinutes,
       expiredWindowMessage: form.randomAttendanceExpiredWindowMessage,
       missedRegularization: {
         isEnabled: form.randomMissedRegEnabled,
@@ -885,6 +901,36 @@ function delay(ms = 400): Promise<void> {
 // ─────────────────────────────────────────────────────────────
 // Service
 // ─────────────────────────────────────────────────────────────
+
+/**
+ * When each push of one random check goes out, in minutes after the first, and how many pushes
+ * fit before the response window closes. Mirrors the backend rule: every push must be sent
+ * strictly before the window ends.
+ */
+export function randomRepeatAlertSchedule(
+  repeatAlertCount: number,
+  repeatIntervalMinutes: number,
+  responseWindowMinutes: number,
+): { offsets: number[]; maxThatFit: number; fits: boolean } {
+  const count = Math.max(1, Math.floor(repeatAlertCount || 1));
+  const interval = Math.max(1, Math.floor(repeatIntervalMinutes || 1));
+  const window = Math.max(1, Math.floor(responseWindowMinutes || 1));
+  const maxThatFit = Math.floor((window - 1) / interval) + 1;
+  const sent = Math.min(count, maxThatFit);
+  return {
+    offsets: Array.from({ length: sent }, (_, i) => i * interval),
+    maxThatFit,
+    fits: count <= maxThatFit,
+  };
+}
+
+export function repeatAlertsDontFitMessage(
+  maxThatFit: number,
+  windowMinutes: number,
+  intervalMinutes: number,
+): string {
+  return `Only ${maxThatFit} alert${maxThatFit === 1 ? "" : "s"} fit in a ${windowMinutes}-minute window at ${intervalMinutes}-minute gaps. Lower the count or the gap, or increase the response window.`;
+}
 
 export const attendanceConfigService = {
   approvalWindowPath(projectId: string, configId?: string): string {

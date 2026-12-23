@@ -19,6 +19,7 @@ interface SectionBaseDatasetProps {
   dataSources: ReportDataSource[];
   primarySourceKey: string;
   secondaryEnabled: boolean;
+  customLayout?: boolean;
   secondarySourceKey: string;
   joinConfig: ReportJoinConfig | null;
   dataScope: ReportDataScope;
@@ -46,6 +47,7 @@ export function SectionBaseDataset({
   dataSources,
   primarySourceKey,
   secondaryEnabled,
+  customLayout = false,
   secondarySourceKey,
   joinConfig,
   dataScope,
@@ -190,7 +192,9 @@ export function SectionBaseDataset({
         )}
       </div>
 
-      <label className="flex h-10 cursor-pointer items-center justify-between rounded-md border border-blue-100 bg-blue-50 px-3 md:mt-5">
+      {customLayout ? (
+        <p className="rounded-md bg-[#f7fafd] px-3 py-2 text-xs leading-5 text-[#3a5272] md:mt-4">This layout uses built-in custom report data relationships.</p>
+      ) : <label className="flex h-10 cursor-pointer items-center justify-between rounded-md border border-blue-100 bg-blue-50 px-3 md:mt-5">
         <span>
           <span className="block text-xs font-semibold text-gray-900">Enable Secondary Source Base</span>
           <span className="block text-[11px] text-gray-500">Join another dataset with the primary source</span>
@@ -201,7 +205,7 @@ export function SectionBaseDataset({
           onChange={(e) => onSecondaryToggle(e.target.checked)}
           className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
         />
-      </label>
+      </label>}
       </div>
 
       {/* Form (FORM_BUILDER only): locks the report to one form's submissions and fields */}
@@ -239,7 +243,7 @@ export function SectionBaseDataset({
       )}
 
       {/* Second source: hidden until asked for */}
-      {secondaryEnabled && (
+      {secondaryEnabled && !customLayout && (
         <div className="space-y-4 border-t border-gray-100 pt-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
@@ -340,7 +344,7 @@ export function SectionBaseDataset({
       )}
 
       {/* Dynamic UDF Source (FORM_BUILDER uses the Form selector instead) */}
-      {!isFormBuilderSource && (
+      {!isFormBuilderSource && !customLayout && (
       <div className="border-t border-gray-100 pt-4">
         <label className="flex items-center gap-3 cursor-pointer">
           <input
