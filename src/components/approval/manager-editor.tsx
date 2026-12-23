@@ -30,6 +30,7 @@ type ManagerEditorProps = {
   legacy?: boolean;
   locked?: boolean;
   children?: ReactNode;
+  escalationCard?: ReactNode;
   enabled?: boolean;
   onEscalationOff: () => void;
   onEnable?: (enabled: boolean) => void;
@@ -243,7 +244,7 @@ export function ManagerEditor(props: ManagerEditorProps) {
           )}
         </div>
       </details>
-      <ProjectAdminEscalation {...props} />
+      {props.escalationCard ?? <ProjectAdminEscalation {...props} />}
     </>
   );
 }
