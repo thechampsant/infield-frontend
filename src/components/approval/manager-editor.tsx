@@ -31,15 +31,21 @@ type ManagerEditorProps = {
   locked?: boolean;
   children?: ReactNode;
   enabled?: boolean;
+  onEscalationOff: () => void;
   onEnable?: (enabled: boolean) => void;
 };
 
-function ProjectAdminEscalation({ value, onChange, legacy, visit }: ManagerEditorProps) {
+function ProjectAdminEscalation({ value, onChange, legacy, visit, onEscalationOff }: ManagerEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const helpId = useId();
   const enabled = value?.projectAdminEscalationEnabled !== false;
   const { changes, next } = disableAdmin(value ?? newRules());
+
+  function turnOff() {
+    onChange(next);
+    onEscalationOff();
+  }
 
   function toggle() {
     if (!enabled && value) {
@@ -47,7 +53,7 @@ function ProjectAdminEscalation({ value, onChange, legacy, visit }: ManagerEdito
     } else if (changes.length) {
       dialog.current?.showModal();
     } else {
-      onChange(next);
+      turnOff();
     }
   }
 
@@ -81,15 +87,18 @@ function ProjectAdminEscalation({ value, onChange, legacy, visit }: ManagerEdito
             <span className={styles.track} aria-hidden="true" />
           </button>
         </div>
-        <p id={helpId} aria-live="polite">
+        <p id={helpId} className={styles.info} aria-live="polite">
           {enabled
-            ? "Send claims to the Project Admin’s web inbox when a manager is missing, inactive or overdue."
-            : "Project Admin escalation is off. New claims follow the manager rules above. Turn escalation on to use Send to Project Admin."}
+            ? "By default, claims with a missing, overdue or deactivated manager go to the Project Admin’s web Inbox. Existing configurations keep this setting. Turn it off to use each level’s rules instead."
+            : "Claims never go to the Project Admin when escalation is off. “Send to Project Admin” stays disabled in the approval levels."}
         </p>
         <small>Attendance and leave keep their own escalation settings.</small>
         <dialog ref={dialog} className={styles.confirm} aria-labelledby={titleId}>
           <h3 id={titleId}>Turn off Project Admin escalation?</h3>
-          <p>New claims will follow these rules when you save this configuration.</p>
+          <p>
+            Claims with a missing, silent or deactivated manager will stop going to the Project Admin.
+            Saving this configuration changes the following rules for new claims.
+          </p>
           {!value && (
             <p className={styles.warn}>
               {legacy
@@ -115,7 +124,7 @@ function ProjectAdminEscalation({ value, onChange, legacy, visit }: ManagerEdito
               type="button"
               onClick={() => {
                 dialog.current?.close();
-                onChange(next);
+                turnOff();
               }}
             >
               Turn off escalation
@@ -217,8 +226,10 @@ export function ManagerEditor(props: ManagerEditorProps) {
                 </p>
               )}
               <p className={styles.info}>
-                Calendar days start at 00:00 the day after a claim reaches a level and end at 23:59 on the
-                last day. Changes apply only to claims submitted after you save.
+                {visit ? "These approval levels apply to visit claims." : "These approval levels apply to every claim type in this configuration."}{" "}
+                Each level counts calendar days starting at 00:00 the day after the claim reaches it.
+                The last day ends at 23:59. Changes apply to claims submitted after you save.
+                Submitted claims keep their original rules.
               </p>
               {enabled && children}
               <div className={styles.headline}>
@@ -282,6 +293,7 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
       {!r.projectAdminEscalationEnabled && (
         <small>Turn on Project Admin escalation to use “Send to Project Admin”.</small>
       )}
+      <small>Up to 2 manager levels · L1 and L2</small>
       {r.levels.map((l, i) => {
         const update = (delta: Partial<ManagerLevel>) =>
           patch({ levels: r.levels.map((item, j) => (i === j ? { ...item, ...delta } : item)) });
@@ -426,9 +438,9 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
           V5 Finance · Validates · {finance} · Web · No time limit. This step cannot be skipped or escalated.
         </p>
       )}
-      <strong>When every manager level is skipped</strong>
+      <strong>No approver is mapped at any manager level</strong>
       <p>
-        When no manager is mapped, this action applies after each level’s missing-manager rule has skipped it.
+        This action applies only after each level’s own rule has skipped it.
       </p>
       <label>
         Every manager level skipped
@@ -473,15 +485,20 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
       )}
       <div className={styles.notes}>
         <p>
-          <strong>Approvers</strong> Manager 1 and Manager 2 are read independently. Inactive managers,
-          self-mappings and a duplicate L2 count as missing.
+          <strong>Approvers</strong> L1 is Manager 1 (direct manager) and L2 is Manager 2
+          (the manager’s manager). Each is read independently from the employee’s Reportee Map row.
+          Inactive managers, self-mappings and an L2 who is also L1 count as missing.{" "}
+          {r.levels.length === 2 && r.levels[0].missingApproverAction === "SKIP" &&
+            "With no L1, the claim goes straight to a mapped L2. "}
+          {!r.projectAdminEscalationEnabled && blocking(r) &&
+            "If neither manager is mapped, the employee cannot submit."}
         </p>
         <p>
           <strong>Remapping</strong> Pending claims keep their original approvers.
         </p>
         {!visit && (
           <p>
-            <strong>Visit claims</strong> Configure visit claim approvals in Visits › Claims.
+            <strong>Visit claims</strong> Set the same levels and rules in Visits › Claims. This configuration’s payout tracking and V5 Finance settings also apply to visit claims.
           </p>
         )}
       </div>

@@ -1209,10 +1209,10 @@ export function ClaimsConfigPage({
             </div>
 
             {formErrors.length > 0 ? (
-              <div className="claims-errorBanner">
-                <strong>Can’t save yet: {formErrors.length} issues</strong>
-                {formErrors.map((message) => (
-                  <p key={message}>{message}</p>
+              <div className="claims-errorBanner" role="alert">
+                <strong>Can’t save yet: {formErrors.length} {formErrors.length === 1 ? "issue" : "issues"}</strong>
+                {formErrors.map((message, index) => (
+                  <p key={index}>{message}</p>
                 ))}
               </div>
             ) : null}
@@ -1848,6 +1848,7 @@ export function ClaimsConfigPage({
 
                 <ManagerEditor
                   key={activeTemplate.id}
+                  onEscalationOff={() => setToast({ type: "success", message: "Project Admin escalation off" })}
                   types={activeTemplate.claimTypes.map(t => t.name)}
                   value={activeTemplate.rules}
                   enabled={activeTemplate.approvalEnabled !== false}

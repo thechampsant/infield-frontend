@@ -1083,6 +1083,12 @@ export function VisitConfigPage({
               <div className={`visit-step ${view === "review" ? index <= 2 ? "active" : "" : index === 0 ? "active" : ""}`} key={label}><span>{index + 1}</span>{label}</div>
             ))}
           </div>
+          {errors.length > 0 && (
+            <div className="visit-errors" role="alert">
+              <strong>Can’t save yet: {errors.length} {errors.length === 1 ? "issue" : "issues"}</strong>
+              {errors.map((error, index) => <div key={index}>{error}</div>)}
+            </div>
+          )}
           {view === "review" ? (
             <div className="visit-review-card">
               <h2>Ready to publish</h2>
@@ -1272,6 +1278,7 @@ export function VisitConfigPage({
                         </label>
                         {!isOdDaySummary && <ManagerEditor visit types={["Visit claims"]} value={editor.rules}
                           legacy={approval.approvalLevels.length > 0} locked={!activeDesignationId || editor.savedRules}
+                          onEscalationOff={() => setToast({ type: "success", message: "Project Admin escalation off" })}
                           onChange={rules => setEditor(current => ({...current, rules}))}>
                           <ManagerCoverage projectId={projectId} configuration="Visits › Claims"
                             designations={editor.designationIds} rules={editor.rules} onNotify={setToast} />
@@ -1544,7 +1551,6 @@ export function VisitConfigPage({
                   <div className="visit-add-tab"><input placeholder="New tab name" value={newTabName} onChange={(event) => setNewTabName(event.target.value)} /><button disabled={!newTabName.trim() || saving} onClick={() => void addTab()}><Plus size={14} /> Add tab</button></div>
                 </section>
 
-              {errors.length > 0 && <div className="visit-errors">{errors.map((error) => <div key={error}>{error}</div>)}</div>}
               <div className="visit-savebar">
                 <span>{activeDesignationId ? "Changes update the existing database configuration." : "Configuration and journey tabs will be created together."}</span>
                 <div>

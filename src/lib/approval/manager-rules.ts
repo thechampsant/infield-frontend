@@ -105,43 +105,56 @@ export function disableAdmin(r: Rules) {
     const l = { ...source };
     const name = l.name || "Level " + (i + 1);
     if (l.timeoutAction === "PROJECT_ADMIN") {
-      changes.push(name + " timeout → Auto-reject");
+      changes.push(name + " doesn’t act in time → Auto-reject");
       l.timeoutAction = "AUTO_REJECT";
     }
     if (l.noNextLevelAction === "PROJECT_ADMIN") {
-      changes.push(name + " with no next manager → Auto-reject");
+      changes.push(name + " moves on with no next level → Auto-reject");
       l.noNextLevelAction = "AUTO_REJECT";
     }
     if (l.missingApproverAction === "PROJECT_ADMIN") {
-      changes.push(name + " not mapped → Skip");
+      changes.push(name + " not mapped → Skip to the next level");
       l.missingApproverAction = "SKIP";
     }
     if (l.deactivatedApproverAction === "PROJECT_ADMIN") {
-      changes.push(name + " deactivated → Move to next level");
+      changes.push(name + " deactivated → Move to the next level");
       l.deactivatedApproverAction = "MOVE_TO_NEXT";
     }
     return l;
   });
   const next = { ...r, levels, projectAdminEscalationEnabled: false };
   if (next.allLevelsSkippedAction === "PROJECT_ADMIN") {
-    changes.push("All skipped → Block submission");
+    changes.push("Every manager level skipped → Block submission");
     next.allLevelsSkippedAction = "BLOCK_SUBMISSION";
   }
   return { changes, next };
 }
 export function validateRules(r: Rules, finance?: string) {
   const errors: string[] = [];
-  if (!r.levels.length || r.levels.length > 2) errors.push("Choose one or two manager levels.");
+  if (!r.levels.length) errors.push("With no manager level, every claim would be blocked. Add a manager level.");
+  if (r.levels.length > 2) errors.push("Use at most two manager levels.");
   const names = new Set<string>();
+  const duplicateManager = r.levels.length === 2 && r.levels[0].approverType === r.levels[1].approverType;
+  if (duplicateManager) {
+    errors.push(`Two levels use Manager ${r.levels[0].approverType === "MANAGER_1" ? 1 : 2}.`);
+  }
   r.levels.forEach((l, i) => {
-    const name = l.name.trim().toLowerCase(),
-      prefix = "Level " + (i + 1);
-    if (!name || name.length > 100) errors.push(prefix + " needs a name of 1–100 characters.");
-    else if (names.has(name)) errors.push("Duplicate level name " + l.name + ".");
-    names.add(name);
-    if (l.approverType !== "MANAGER_" + (i + 1)) errors.push(prefix + " must use Manager " + (i + 1) + ".");
+    const name = l.name.trim();
+    const prefix = "Level " + (i + 1);
+    const label = name || prefix;
+    if (!name) errors.push(prefix + " has no name.");
+    else if (name.length > 100) errors.push(prefix + " needs a name of 100 characters or fewer.");
+    else if (names.has(name.toLowerCase())) errors.push(`Two levels are called “${name}”.`);
+    names.add(name.toLowerCase());
+    if (!duplicateManager && l.approverType !== "MANAGER_" + (i + 1))
+      errors.push(prefix + " must use Manager " + (i + 1) + ".");
     if (!Number.isInteger(l.timeLimitDays) || l.timeLimitDays < 1 || l.timeLimitDays > 30)
-      errors.push(prefix + " needs 1–30 calendar days.");
+      errors.push(label + " needs 1 to 30 days.");
+    if (!r.projectAdminEscalationEnabled && [
+      l.timeoutAction, l.noNextLevelAction, l.missingApproverAction, l.deactivatedApproverAction,
+    ].includes("PROJECT_ADMIN")) {
+      errors.push(label + " sends claims to the Project Admin, but Project Admin escalation is off.");
+    }
     if (
       !l.timeoutAction ||
       !l.missingApproverAction ||
@@ -150,8 +163,8 @@ export function validateRules(r: Rules, finance?: string) {
     )
       errors.push(prefix + " needs all applicable rules.");
   });
-  if (!r.projectAdminEscalationEnabled && disableAdmin(r).changes.length)
-    errors.push("Remove Project Admin actions while escalation is off.");
+  if (!r.projectAdminEscalationEnabled && r.allLevelsSkippedAction === "PROJECT_ADMIN")
+    errors.push("“Every level skipped” sends claims to the Project Admin, but Project Admin escalation is off.");
   if (r.allLevelsSkippedAction === "V5_FINANCE" && !finance)
     errors.push("V5 Finance requires Payout Tracking with a Finance designation.");
   if (blocking(r) && !r.blockMessage.trim())

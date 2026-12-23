@@ -41,6 +41,28 @@ describe("shared manager rules", () => {
     expect(validateRules(r)).toHaveLength(4);
     expect(validateRules({ ...newRules(), levels: [] })).toHaveLength(1);
   });
+  it.each([0, 1])("reports the duplicated manager without an extra ordering error (%i)", index => {
+    const levels = [newLevel(0), newLevel(1)];
+    levels[1 - index].approverType = levels[index].approverType;
+    expect(validateRules({ ...newRules(), levels })).toEqual([
+      `Approval Levels: Two levels use Manager ${index + 1}.`,
+    ]);
+  });
+  it("identifies each invalid level and the all-skipped rule separately", () => {
+    const r = newRules();
+    r.projectAdminEscalationEnabled = false;
+    r.levels[0].name = " ";
+    r.levels[0].timeLimitDays = 31;
+    r.levels[0].missingApproverAction = "PROJECT_ADMIN";
+    r.levels.push({ ...newLevel(1), timeoutAction: "PROJECT_ADMIN" });
+    expect(validateRules(r)).toEqual([
+      "Approval Levels: Level 1 has no name.",
+      "Approval Levels: Level 1 needs 1 to 30 days.",
+      "Approval Levels: Level 1 sends claims to the Project Admin, but Project Admin escalation is off.",
+      "Approval Levels: L2 Manager sends claims to the Project Admin, but Project Admin escalation is off.",
+      "Approval Levels: “Every level skipped” sends claims to the Project Admin, but Project Admin escalation is off.",
+    ]);
+  });
   it("round trips a template with two levels through the API", async () => {
     const r = disableAdmin(newRules()).next;
     r.blockMessage = "Contact admin";
@@ -145,13 +167,13 @@ import { ManagerEditor } from "@/components/approval/manager-editor";
 describe("manager editor", () => {
   it.each([false, true])("shows escalation before setup and after saving, visit = %s", visit => {
     const render = (value?: ReturnType<typeof newRules>) => renderToStaticMarkup(
-      createElement(ManagerEditor, { visit, value, legacy: true, types: ["Travel"], onChange: () => {} }),
+      createElement(ManagerEditor, { visit, value, legacy: true, types: ["Travel"], onEscalationOff: vi.fn(), onChange: () => {} }),
     );
     const initial = render();
     expect(initial.match(/role="switch"/g)).toHaveLength(1);
     expect(initial).toContain('aria-checked="true"');
     expect(initial).toContain("Saving will replace the existing approval workflow");
-    expect(initial).toContain("All skipped → Block submission");
+    expect(initial).toContain("Every manager level skipped → Block submission");
     expect(initial).toContain("Cancel");
     const off = disableAdmin(newRules()).next;
     off.blockMessage = "Contact HR";
@@ -167,9 +189,13 @@ describe("manager editor", () => {
     value.levels[0].timeoutAction = "MOVE_TO_NEXT";
     value.levels[0].noNextLevelAction = "AUTO_REJECT";
     const html = renderToStaticMarkup(
-      createElement(ManagerEditor, { value, types: ["Travel", "Meals"], onChange: () => {}, locked: true }),
+      createElement(ManagerEditor, { value, types: ["Travel", "Meals"], onEscalationOff: vi.fn(), onChange: () => {}, locked: true }),
     );
     expect(html).toContain("Travel, Meals");
+    expect(html).toContain("Submitted claims keep their original rules.");
+    expect(html).toContain("With no L1, the claim goes straight to a mapped L2.");
+    expect(html).toContain("If neither manager is mapped, the employee cannot submit.");
+    expect(html).toContain("No approver is mapped at any manager level");
     expect(html).toContain("Approval levels · all claim types");
     expect(html).toContain("moves to the next level");
     expect(html).toContain("auto-rejects");
