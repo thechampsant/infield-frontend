@@ -18,6 +18,7 @@ import {
   type DesignationAccess,
 } from "@/lib/designations/backend-roles";
 import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
+import { Allow } from "@/components/auth/allow";
 import { MasterExportBanners } from "@/components/project-admin/uploaders/master-export-banners";
 import {
   UploadAuditHistoryButton,
@@ -246,21 +247,25 @@ export function DesignationsPage({ projectId, projectName }: Props) {
           </div>
         </div>
         <div className="pg-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleTemplate}
-          >
-            ↓ Template
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {uploading ? "Uploading..." : "↑ Bulk Upload"}
-          </button>
+          <Allow adminOnly>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleTemplate}
+            >
+              ↓ Template
+            </button>
+          </Allow>
+          <Allow adminOnly>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploading ? "Uploading..." : "↑ Bulk Upload"}
+            </button>
+          </Allow>
           <input
             ref={fileInputRef}
             type="file"
@@ -274,32 +279,36 @@ export function DesignationsPage({ projectId, projectName }: Props) {
             kinds={["designations"]}
             refreshToken={historyRefresh}
           />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleExport}
-            disabled={masterExport.preparing}
-          >
-            {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setAddOpen(true)}
-            disabled={noHierarchyRoles}
-            aria-disabled={noHierarchyRoles}
-            title={
-              noHierarchyRoles
-                ? "Hierarchy roles must be provisioned for this project first"
-                : undefined
-            }
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            Add Designation
-          </button>
+          <Allow action="EXPORT">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleExport}
+              disabled={masterExport.preparing}
+            >
+              {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
+            </button>
+          </Allow>
+          <Allow adminOnly>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setAddOpen(true)}
+              disabled={noHierarchyRoles}
+              aria-disabled={noHierarchyRoles}
+              title={
+                noHierarchyRoles
+                  ? "Hierarchy roles must be provisioned for this project first"
+                  : undefined
+              }
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              Add Designation
+            </button>
+          </Allow>
         </div>
       </div>
 
@@ -505,12 +514,14 @@ function DesignationRow({
         <span className="desig-access-chip">{accessLabel(access)}</span>
       </div>
       <div className="desig-action-cell">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onEdit}>
-          Edit
-        </button>
-        <button type="button" className="btn btn-danger btn-sm" onClick={onDelete}>
-          Delete
-        </button>
+        <Allow adminOnly>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onEdit}>
+            Edit
+          </button>
+          <button type="button" className="btn btn-danger btn-sm" onClick={onDelete}>
+            Delete
+          </button>
+        </Allow>
       </div>
     </div>
   );

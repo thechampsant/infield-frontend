@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -1048,15 +1049,17 @@ export function LeaveConfigPage({
           </p>
         </div>
         <div className="leave-header-actions">
-          <button
-            type="button"
-            className="leave-secondary-btn"
-            disabled={activating || saving}
-            onClick={() => handleActivate(!isActive)}
-          >
-            <CheckCircle2 size={16} />
-            {isActive ? "Deactivate" : "Activate Leave"}
-          </button>
+          <Allow adminOnly>
+            <button
+              type="button"
+              className="leave-secondary-btn"
+              disabled={activating || saving}
+              onClick={() => handleActivate(!isActive)}
+            >
+              <CheckCircle2 size={16} />
+              {isActive ? "Deactivate" : "Activate Leave"}
+            </button>
+          </Allow>
           <button
             type="button"
             className="leave-primary-btn"

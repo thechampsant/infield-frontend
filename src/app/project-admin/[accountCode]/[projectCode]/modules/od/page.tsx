@@ -34,7 +34,8 @@ type Notice = { kind: "success" | "error"; message: string };
 
 function OdConfigurationPage({ projectId }: { projectId: string }) {
   const { user } = useAuth();
-  const canEdit = canManageModules(user);
+  const canEdit = canManageModules(user, "od");
+  const canActivate = canManageModules(user);
   const [config, setConfig] = useState<OdConfiguration | null>(null);
   const [designations, setDesignations] = useState<Designation[]>([]);
   const [section, setSection] = useState<Section>("templates");
@@ -94,7 +95,7 @@ function OdConfigurationPage({ projectId }: { projectId: string }) {
   }
 
   async function activate() {
-    if (!canEdit || pending || !config || needsTemplate) return;
+    if (!canActivate || pending || !config || needsTemplate) return;
     setNotice(undefined);
     setPending("activation");
     try {
@@ -120,7 +121,7 @@ function OdConfigurationPage({ projectId }: { projectId: string }) {
             <span className={styles.status} data-active={config.isActive}>
               {config.isActive ? "Enabled" : "Disabled"}
             </span>
-            {canEdit && (
+            {canActivate && (
               <button
                 type="button"
                 className={config.isActive ? styles.secondaryButton : styles.primaryButton}

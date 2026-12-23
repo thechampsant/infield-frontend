@@ -68,7 +68,7 @@ interface DocumentsConfigPageProps {
 
 export function DocumentsConfigPage({ projectId }: DocumentsConfigPageProps) {
   const { user } = useAuth();
-  const canManage = canManageModules(user);
+  const canManage = canManageModules(user, "resources");
   const [view, setView] = useState<View>("list");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);

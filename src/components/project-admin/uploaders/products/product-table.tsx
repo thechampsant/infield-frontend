@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useState } from "react";
 import { CheckCircle, Package, Star, XCircle } from "lucide-react";
 import {
@@ -239,17 +240,21 @@ export function ProductTable({
         serverPagination={pagination}
         toolbarRight={
           <>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenUDFConfig}>
-              ⚙ UDF Config
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onExport}
-              disabled={exportPreparing}
-            >
-              {exportPreparing ? "Preparing Excel…" : "↓ Export"}
-            </button>
+            <Allow adminOnly>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenUDFConfig}>
+                ⚙ UDF Config
+              </button>
+            </Allow>
+            <Allow action="EXPORT">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onExport}
+                disabled={exportPreparing}
+              >
+                {exportPreparing ? "Preparing Excel…" : "↓ Export"}
+              </button>
+            </Allow>
           </>
         }
       />

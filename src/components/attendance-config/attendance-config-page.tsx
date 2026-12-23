@@ -33,6 +33,7 @@ import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
 import { AttendanceConfigEdit } from "./attendance-config-edit";
 import { AttendanceFormBuilder } from "./attendance-form-builder";
 import { validateAttendanceVisibility } from "@/lib/attendance/visibility";
+import { Allow } from "@/components/auth/allow";
 import { useAuth } from "@/lib/auth/auth-context";
 import { canManageModules } from "@/lib/auth/permissions";
 import { validateRejectionReasons } from "@/lib/approval/rejection-reasons";
@@ -60,7 +61,7 @@ export function AttendanceConfigPage({ projectId, projectName, modulesHref }: Pr
   const [target, setTarget] = useState<EditorTarget | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const { user } = useAuth();
-  const manageModules = canManageModules(user);
+  const manageModules = canManageModules(user, "attendance");
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -157,7 +158,7 @@ function AttendanceConfigEditor({
   const [formSaving, setFormSaving] = useState<FormSaving>({});
   const [formValidation, setFormValidation] = useState<FormValidation>({});
   const { user } = useAuth();
-  const manageModules = canManageModules(user);
+  const manageModules = canManageModules(user, "attendance");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -691,17 +692,19 @@ function AttendanceConfigEditor({
                       ? "Everything is in place. You can activate attendance now."
                       : "Finish the required wizard steps before activating the attendance module."}
                 </div>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => void handleActivate()}
-                  disabled={!reviewReady || activating || attendanceModuleActive}
-                >
-                  {attendanceModuleActive
-                    ? "Attendance Already Active"
-                    : activating
-                      ? "Activating…"
-                      : "Activate Attendance Module"}
-                </button>
+                <Allow adminOnly>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => void handleActivate()}
+                    disabled={!reviewReady || activating || attendanceModuleActive}
+                  >
+                    {attendanceModuleActive
+                      ? "Attendance Already Active"
+                      : activating
+                        ? "Activating…"
+                        : "Activate Attendance Module"}
+                  </button>
+                </Allow>
               </div>
             </div>
           ) : null}

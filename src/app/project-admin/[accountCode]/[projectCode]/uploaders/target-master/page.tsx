@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   featureConfigService,
@@ -304,14 +305,16 @@ export default function TargetMasterUploadPage() {
           >
             ↓ Template
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={!canUpload || uploading !== null}
-            onClick={() => targetInputRef.current?.click()}
-          >
-            {uploading === "target" ? "Uploading..." : "↑ Bulk Upload"}
-          </button>
+          <Allow edit="uploaders" action="BULK_UPLOAD" uploader="target-master" everyone>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={!canUpload || uploading !== null}
+              onClick={() => targetInputRef.current?.click()}
+            >
+              {uploading === "target" ? "Uploading..." : "↑ Bulk Upload"}
+            </button>
+          </Allow>
           <input
             ref={targetInputRef}
             type="file"
@@ -374,14 +377,16 @@ export default function TargetMasterUploadPage() {
             >
               ↓ Focus Template
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={uploading !== null}
-              onClick={() => focusInputRef.current?.click()}
-            >
-              {uploading === "focus" ? "Uploading..." : "↑ Focus Upload"}
-            </button>
+            <Allow edit="uploaders" action="BULK_UPLOAD" uploader="target-master" everyone>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={uploading !== null}
+                onClick={() => focusInputRef.current?.click()}
+              >
+                {uploading === "focus" ? "Uploading..." : "↑ Focus Upload"}
+              </button>
+            </Allow>
             <input
               ref={focusInputRef}
               type="file"

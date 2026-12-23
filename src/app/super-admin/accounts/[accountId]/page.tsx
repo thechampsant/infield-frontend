@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { adminUsersService, formatApiError, getAdminApi } from "@/lib/api";
@@ -653,15 +654,23 @@ export default function AccountDetailPage() {
                       >
                         Project Admins — {project.name}
                       </div>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          setTempPassword(null);
-                          setAddProjectAdminFor(project);
-                        }}
-                      >
-                        Add Project Admin
-                      </button>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <Link
+                          className="btn btn-secondary btn-sm"
+                          href={`/project-admin/${account.code}/${project.code}/sub-admins`}
+                        >
+                          Sub-admins
+                        </Link>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            setTempPassword(null);
+                            setAddProjectAdminFor(project);
+                          }}
+                        >
+                          Add Project Admin
+                        </button>
+                      </div>
                     </div>
                     {admins.length === 0 ? (
                       <div
