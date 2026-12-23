@@ -17,6 +17,13 @@ describe("access profile rules", () => {
     expect(withLevel(profile, "claims", "VIEW")).toMatchObject({ actions: ["EXPORT", "BULK_UPLOAD"], bulkUploaders: ["stores"] });
   });
 
+  it("keeps Approve requests while a module with requests is left", () => {
+    const approver = { ...profile, grants: [{ module: "claims", level: "VIEW" as const }, { module: "reports", level: "VIEW" as const }], actions: ["APPROVE_REQUESTS" as const], bulkUploaders: [] };
+    expect(withLevel(approver, "reports", "NONE").actions).toEqual(["APPROVE_REQUESTS"]);
+    expect(withLevel(approver, "claims", "NONE").actions).toEqual([]);
+    expect(actionNames(approver)).toBe("Approve requests");
+  });
+
   it("says what is missing", () => {
     expect(profileErrors(profile)).toEqual({});
     expect(Object.keys(profileErrors({ name: " ", grants: [], actions: ["BULK_UPLOAD"], bulkUploaders: [] }))).toEqual(["name", "grants", "uploaders"]);

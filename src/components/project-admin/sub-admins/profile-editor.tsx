@@ -205,6 +205,12 @@ export function ProfileEditor({
                   <span className="rbac-tag">{levelOf(draft, module.key) === "EDIT" ? "Edit" : "View"}</span>
                 </li>
               ))}
+              {draft.actions.includes("APPROVE_REQUESTS") ? (
+                <li>
+                  Inbox
+                  <span className="rbac-tag">Approve</span>
+                </li>
+              ) : null}
             </ul>
           ) : (
             <p>Nothing yet. Set a module to View or Edit.</p>

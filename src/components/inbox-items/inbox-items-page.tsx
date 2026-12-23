@@ -26,6 +26,9 @@ import {
   type ResolvedField,
 } from "./inbox-format";
 import { AuthedImage } from "./authed-image";
+import { ALREADY_HANDLED, bulkOutcome, isAlreadyHandled } from "./action-outcome";
+import { useAuth } from "@/lib/auth/auth-context";
+import { canUseControl } from "@/lib/auth/sub-admin";
 import { useRejectionReasonLookup } from "@/hooks/use-rejection-reason-lookup";
 import { resolveRejectRules } from "@/lib/approval/rejection-reasons";
 
@@ -130,6 +133,9 @@ function paSlaCell(item: InboxItem): { label: string; bg: string; color: string 
 }
 
 export function InboxItemsPage({ projectId, projectName }: InboxItemsPageProps) {
+  const { user } = useAuth();
+  const canExport = canUseControl(user, { adminOnly: true });
+
   // List state
   const [items, setItems] = useState<InboxItem[]>([]);
   const [pagination, setPagination] = useState<InboxPagination>({
@@ -336,10 +342,11 @@ export function InboxItemsPage({ projectId, projectName }: InboxItemsPageProps) 
         ? await inboxService.uploadActionFile(remarkFile)
         : null;
 
+      let problem: string | null = null;
       if (remarkAction === "approve") {
         if (!attachment) return;
         if (single) await inboxItemsService.approve(ids[0], remarks, attachment);
-        else await inboxItemsService.bulkApprove(ids, remarks, attachment);
+        else problem = bulkOutcome(await inboxItemsService.bulkApprove(ids, remarks, attachment), "approved");
       } else if (remarkAction === "reject") {
         if (!attachment) return;
         const reasonKey = rejectRules.showDropdown && rejectReasonKey ? rejectReasonKey : undefined;
@@ -348,18 +355,7 @@ export function InboxItemsPage({ projectId, projectName }: InboxItemsPageProps) 
           await inboxItemsService.reject(rejectIds[0], remarks, attachment, reasonKey);
         } else {
           const result = await inboxItemsService.bulkReject(rejectIds, remarks, attachment, reasonKey);
-          const notDone = (result.failed?.length ?? 0) + rejectRules.skippedIds.length;
-          if (notDone > 0) {
-            setRemarkDialogOpen(false);
-            setDetailItem(null);
-            setToast({
-              type: "error",
-              message: `${result.succeeded?.length ?? 0} rejected, ${notDone} not rejected.`,
-            });
-            setSelectedIds(new Set());
-            await loadItems();
-            return;
-          }
+          problem = bulkOutcome(result, "rejected", rejectRules.skippedIds.length);
         }
       } else {
         if (single) await inboxItemsService.sendBack(ids[0], remarks);
@@ -370,14 +366,24 @@ export function InboxItemsPage({ projectId, projectName }: InboxItemsPageProps) 
       setDetailItem(null);
       const label =
         remarkAction === "approve" ? "approved" : remarkAction === "reject" ? "rejected" : "sent back";
-      setToast({
-        type: "success",
-        message: single ? `Request ${label}.` : `${ids.length} requests ${label}.`,
-      });
+      setToast(
+        problem
+          ? { type: "error", message: problem }
+          : { type: "success", message: single ? `Request ${label}.` : `${ids.length} requests ${label}.` },
+      );
       setSelectedIds(new Set());
       await loadItems();
     } catch (err) {
-      setToast({ type: "error", message: err instanceof Error ? err.message : "Action failed" });
+      const message = err instanceof Error ? err.message : "Action failed";
+      if (isAlreadyHandled(message)) {
+        setRemarkDialogOpen(false);
+        setDetailItem(null);
+        setSelectedIds(new Set());
+        setToast({ type: "error", message: ALREADY_HANDLED });
+        await loadItems();
+      } else {
+        setToast({ type: "error", message });
+      }
     } finally {
       setRemarkSubmitting(false);
     }
@@ -444,15 +450,17 @@ export function InboxItemsPage({ projectId, projectName }: InboxItemsPageProps) 
           <option value="manager_inactive">Manager Inactive</option>
         </select>
 
-        <button
-          type="button"
-          className="btn btn-secondary"
-          style={{ fontSize: 12, padding: "6px 14px", marginLeft: "auto" }}
-          onClick={handleExport}
-          disabled={exporting}
-        >
-          {exporting ? "Exporting…" : "Export"}
-        </button>
+        {canExport ? (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ fontSize: 12, padding: "6px 14px", marginLeft: "auto" }}
+            onClick={handleExport}
+            disabled={exporting}
+          >
+            {exporting ? "Exporting…" : "Export"}
+          </button>
+        ) : null}
 
         {/* Inline updating indicator (shown during refetch after first load) */}
         {initialLoaded && loading && (
@@ -903,6 +911,7 @@ export function InboxItemsPage({ projectId, projectName }: InboxItemsPageProps) 
               </label>
               <ActionFileHint />
               <input
+                key={remarkDialogOpen ? "open" : "closed"}
                 type="file"
                 accept={ACTION_FILE_ACCEPT}
                 className="form-input"

@@ -1,7 +1,7 @@
 import { apiClient } from "./api-client";
 import type { AccessLevel } from "@/lib/auth/sub-admin";
 
-export type SensitiveAction = "EXPORT" | "BULK_UPLOAD" | "DEACTIVATE_USERS";
+export type SensitiveAction = "EXPORT" | "BULK_UPLOAD" | "DEACTIVATE_USERS" | "APPROVE_REQUESTS";
 export type EmployeeScope = "ALL" | "DESIGNATIONS";
 
 export interface AccessGrant {
