@@ -39,6 +39,8 @@ import {
 import { projectHasVisibleSyncJobs } from "@/lib/api/integration-sync-service";
 import { ApiError } from "@/lib/api/api-client";
 import { canAccessOverview } from "@/lib/overview/access";
+import { useSubAdminsMenu } from "@/hooks/use-sub-admins-menu";
+import { isSubAdmin } from "@/lib/auth/sub-admin";
 
 const ICONS = {
   users: Users,
@@ -98,10 +100,13 @@ export function ProjectAdminDrawer({
   const pathname = usePathname() ?? "/";
   const { user } = useAuth();
   const showBackToProjects = canNavigateBackToProjects(user);
-  const { connectCount } = useConnectBadge(projectId);
+  // Connect, inbox, overview and sync jobs are not part of any access profile.
+  const limitedLogin = isSubAdmin(user);
+  const showSubAdmins = useSubAdminsMenu(projectId, user);
+  const { connectCount } = useConnectBadge(projectId, !limitedLogin);
   const base = projectAdminBase(accountCode, projectCode);
   const baseNavItems = [
-    ...(canAccessOverview(user) && user?.projectId === projectId
+    ...(!limitedLogin && canAccessOverview(user) && user?.projectId === projectId
       ? [
           {
             label: "Overview",
@@ -113,6 +118,7 @@ export function ProjectAdminDrawer({
     ...projectAdminDrawerNav(accountCode, projectCode, {
       adminAccess: resolvedAdminAccess(user),
       canManageReports: canManageReports(user),
+      subAdmins: showSubAdmins,
     }),
   ];
 
@@ -187,7 +193,7 @@ export function ProjectAdminDrawer({
   }, [projectId, hasReportsMenu, user]);
 
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || limitedLogin) return;
     let cancelled = false;
     dynamicMenuService
       .getSidebarMenu()
@@ -200,10 +206,10 @@ export function ProjectAdminDrawer({
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, limitedLogin]);
 
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId || limitedLogin) return;
     let cancelled = false;
     projectHasVisibleSyncJobs(projectId)
       .then((value) => {
@@ -221,7 +227,7 @@ export function ProjectAdminDrawer({
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, limitedLogin]);
 
   return (
     <aside
@@ -414,7 +420,7 @@ export function ProjectAdminDrawer({
           </>
         )}
 
-          <div className="pa-nav-group pa-nav-group--engagement">
+          {!limitedLogin && <div className="pa-nav-group pa-nav-group--engagement">
             {expanded && <div className="pa-nav-section">Engagement</div>}
             <Link
             href={`${base}/connect/wall`}
@@ -446,7 +452,7 @@ export function ProjectAdminDrawer({
                 </span>
               )}
             </Link>
-          </div>
+          </div>}
       </nav>
 
       <div className="pa-drawer-footer">

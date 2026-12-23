@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -547,19 +548,21 @@ export function ReportViewPage({
             {loadingData ? "Loading…" : "Load"}
           </button>
         )}
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={preparingExport || exportDisabled || !exportProjectId}
-          className="inline-flex items-center gap-2 rounded-lg border border-[#c8d8eb] bg-white px-4 py-2 text-sm font-bold text-[#3a5272] hover:bg-[#f7fafd] disabled:opacity-50"
-        >
-          {preparingExport ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Download className="h-4 w-4" />
-          )}
-          {preparingExport ? "Preparing Excel…" : "Export"}
-        </button>
+        <Allow action="EXPORT">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={preparingExport || exportDisabled || !exportProjectId}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#c8d8eb] bg-white px-4 py-2 text-sm font-bold text-[#3a5272] hover:bg-[#f7fafd] disabled:opacity-50"
+          >
+            {preparingExport ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            {preparingExport ? "Preparing Excel…" : "Export"}
+          </button>
+        </Allow>
       </div>
 
       <ReportExportBanners

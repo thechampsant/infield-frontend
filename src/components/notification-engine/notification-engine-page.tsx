@@ -10,6 +10,7 @@ import {
   type Designation,
 } from "@/lib/api/designation-service";
 import { formatApiError } from "@/lib/api";
+import { isSubAdmin } from "@/lib/auth/sub-admin";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
   canManageModules,
@@ -60,7 +61,8 @@ function dateLabel(value: string) {
 export function NotificationEnginePage({ projectId }: { projectId: string }) {
   const { user } = useAuth();
   const readOnly =
-    !canManageModules(user) || !hasPermission(user, MODULE_CONFIG_UPDATE);
+    !canManageModules(user, "notifications") ||
+    (!isSubAdmin(user) && !hasPermission(user, MODULE_CONFIG_UPDATE));
   const [defaults, setDefaults] = useState<PopupDefaults | null>(null);
   const [savedDefaults, setSavedDefaults] = useState<PopupDefaults | null>(
     null,

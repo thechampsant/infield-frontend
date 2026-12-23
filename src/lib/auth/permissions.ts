@@ -1,4 +1,5 @@
 import type { BackendUser } from "@/lib/api/types";
+import { canUseControl, isSubAdmin, subAdminCanBuildReports } from "./sub-admin";
 
 /** Matches libs/common Permission.MODULE_CONFIG_UPDATE */
 export const MODULE_CONFIG_UPDATE = "module-config:update";
@@ -75,6 +76,7 @@ export function resolvedAdminAccess(
   user: BackendUser | null | undefined,
 ): AdminAccessArea[] {
   if (!user) return [];
+  if (isSubAdmin(user)) return parseAdminAccess(user.adminAccess) ?? [];
   const role = normalizeRole(user.role);
   if (role.includes("superadmin") || role.includes("accountadmin") || role.includes("clientadmin")) {
     return [...ALL_ADMIN_ACCESS];
@@ -118,9 +120,14 @@ export function hasPermission(
 
 /**
  * Web-only: can open/edit Modules configuration (attendance, visit, etc.).
- * Project Admin is gated by the modules adminAccess flag.
+ * Project Admin is gated by the modules adminAccess flag. A sub-admin needs Edit on
+ * the module being set up; with no module named (turning modules on or off) they can't.
  */
-export function canManageModules(user: BackendUser | null | undefined): boolean {
+export function canManageModules(
+  user: BackendUser | null | undefined,
+  module?: string,
+): boolean {
+  if (isSubAdmin(user)) return Boolean(module) && canUseControl(user, { edit: module });
   return hasAdminAccess(user, "modules");
 }
 
@@ -129,6 +136,7 @@ export function canManageModules(user: BackendUser | null | undefined): boolean 
  * Non-admin users with fallback ["reports"] access are view-only.
  */
 export function canManageReports(user: BackendUser | null | undefined): boolean {
+  if (isSubAdmin(user)) return subAdminCanBuildReports(user);
   return hasAdminAccess(user, "reports") && hasPermission(user, MODULE_CONFIG_UPDATE);
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useState } from "react";
 import { Link2, Link2Off } from "lucide-react";
 import { AssignProductsModal } from "./assign-products-modal";
@@ -162,14 +163,16 @@ export function ProductStoreMapTable({
                   </div>
 
                   <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setAssignStore(store)}
-                      style={{ fontSize: 11, whiteSpace: "nowrap" }}
-                    >
-                      {hasMapped ? "Edit" : "Assign"}
-                    </button>
+                    <Allow edit="uploaders">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setAssignStore(store)}
+                        style={{ fontSize: 11, whiteSpace: "nowrap" }}
+                      >
+                        {hasMapped ? "Edit" : "Assign"}
+                      </button>
+                    </Allow>
                   </div>
                 </div>
               );

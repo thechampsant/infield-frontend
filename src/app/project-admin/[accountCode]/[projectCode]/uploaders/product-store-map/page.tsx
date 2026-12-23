@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatApiError } from "@/lib/api";
 import {
@@ -169,14 +170,16 @@ export default function ProductStoreMapPage() {
           <button type="button" className="btn btn-secondary" onClick={handleTemplate}>
             ↓ Template
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {uploading ? "Uploading..." : "↑ Bulk Upload"}
-          </button>
+          <Allow edit="uploaders" action="BULK_UPLOAD" uploader="product-store-map">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploading ? "Uploading..." : "↑ Bulk Upload"}
+            </button>
+          </Allow>
           <input
             ref={fileInputRef}
             type="file"
@@ -190,14 +193,16 @@ export default function ProductStoreMapPage() {
             kinds={["product-store-map"]}
             refreshToken={historyRefresh}
           />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleExport}
-            disabled={masterExport.preparing}
-          >
-            {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
-          </button>
+          <Allow action="EXPORT">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleExport}
+              disabled={masterExport.preparing}
+            >
+              {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
+            </button>
+          </Allow>
         </div>
       </div>
 

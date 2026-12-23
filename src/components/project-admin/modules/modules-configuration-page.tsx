@@ -29,6 +29,7 @@ import { projectAdminBase } from "@/lib/nav/nav";
 import { useProjectContext } from "@/lib/project-admin/project-context";
 import { useAuth } from "@/lib/auth/auth-context";
 import { canManageModules } from "@/lib/auth/permissions";
+import { isSubAdmin, subAdminSeesModuleCard } from "@/lib/auth/sub-admin";
 
 export function ModulesConfigurationPage() {
   const { projectId, accountCode, projectCode, loading: ctxLoading } =
@@ -290,11 +291,13 @@ export function ModulesConfigurationPage() {
       <div className="pa-info-banner">
         {manageModules
           ? "Modules stay disabled until their required configuration is complete."
-          : "You do not have permission to change module configuration. Ask an admin for module-config:update."}
+          : isSubAdmin(user)
+            ? "Only a Project Admin can turn a module on or off."
+            : "You do not have permission to change module configuration. Ask an admin for module-config:update."}
       </div>
 
       <div className="pa-mod-grid">
-        {modules.map((mod) => {
+        {modules.filter((mod) => subAdminSeesModuleCard(user, mod.definition.id)).map((mod) => {
           const path =
             mod.definition.id === "visits"
               ? "modules/visit"
