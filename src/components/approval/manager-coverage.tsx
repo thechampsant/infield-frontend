@@ -1,6 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { projectUsersService } from "@/lib/api/project-users-service";
+import { downloadCoverage } from "@/lib/approval/coverage-workbook";
+import type { Rules } from "@/lib/approval/manager-rules";
+import type { ToastState } from "@/components/accounts/if2-toast";
 import styles from "./manager-editor.module.css";
 
 type Users = Awaited<ReturnType<typeof projectUsersService.listAllByProject>>;
@@ -14,6 +17,7 @@ export function coverage(
   designations: string[],
   configuration: string,
 ) {
+  const selected = new Set(designations);
   const active = new Map(
     users.filter((u) => u.status === "active" && u.backendId).map((u) => [u.backendId, u]),
   );
@@ -25,7 +29,7 @@ export function coverage(
     }
   }
   return [...active.values()]
-    .filter((u) => u.designationId && designations.includes(u.designationId))
+    .filter((u) => u.designationId && selected.has(u.designationId))
     .map((u) => {
       const first = direct.get(u.backendId);
       const second = u.manager2Id ? active.get(u.manager2Id) : undefined;
@@ -41,102 +45,111 @@ export function coverage(
       ];
     });
 }
-async function fetchCoverage(project: string, designations: string[], config: string) {
-  const users = await projectUsersService.listAllByProject(project);
-  return coverage(users, designations, config);
+
+export function summarizeCoverage(rows: string[][], rules?: Rules) {
+  const counts = [0, 0, 0, 0];
+  const gaps = rows.filter(row => {
+    const index = categories.indexOf(row[6] as typeof categories[number]);
+    counts[index]++;
+    return index !== 0;
+  });
+  // Each category is disjoint, so an employee missing both managers is counted once.
+  let blocked = 0;
+  if (rules?.projectAdminEscalationEnabled === false && rules.levels.length) {
+    const [first, second] = rules.levels;
+    const blockFirst = first.missingApproverAction === "BLOCK_SUBMISSION";
+    const blockSecond = second?.missingApproverAction === "BLOCK_SUBMISSION";
+    if (blockSecond) blocked += counts[1];
+    if (blockFirst || (!second && rules.allLevelsSkippedAction === "BLOCK_SUBMISSION")) blocked += counts[2];
+    if (blockFirst || blockSecond || rules.allLevelsSkippedAction === "BLOCK_SUBMISSION") blocked += counts[3];
+  }
+  return { counts, gaps, blocked };
 }
-function download(rows: string[][]) {
-  // SpreadsheetML string cells keep employee codes intact and never evaluate formulas.
-  const escape = (s: string) =>
-    s
-      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;");
-  const table = [
-    ["Employee", "Code", "Designation", "Configuration", "L1", "L2", "Status"],
-    ...rows,
-  ]
-    .map(
-      (row) =>
-        "<Row>" +
-        row.map((v) => '<Cell><Data ss:Type="String">' + escape(v) + "</Data></Cell>").join("") +
-        "</Row>",
-    )
-    .join("");
-  const xml =
-    '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Coverage gaps"><Table>' +
-    table +
-    "</Table></Worksheet></Workbook>";
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([xml], { type: "application/vnd.ms-excel" }));
-  a.download = "approver-coverage.xml";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-export function ManagerCoverage(props: {
+
+interface CoverageProps {
   projectId: string;
   configuration: string;
   designations: string[];
-}) {
-  return <CoverageView key={JSON.stringify(props)} {...props} />;
+  rules?: Rules;
+  onNotify: (toast: ToastState) => void;
 }
+
+export function ManagerCoverage(props: CoverageProps) {
+  const [revision, setRevision] = useState(0);
+  return (
+    <section className={styles.coverageBox} aria-label="Approver coverage">
+      <strong>Approver coverage</strong>
+      {!props.projectId || !props.designations.some(Boolean) ? (
+        <p>Select a designation to check its active employees against the Reportee Map.</p>
+      ) : (
+        <CoverageView key={props.projectId + ":" + revision} {...props}
+          refresh={() => setRevision(value => value + 1)} />
+      )}
+    </section>
+  );
+}
+
 function CoverageView({
-  projectId,
-  configuration,
-  designations,
-}: {
-  projectId: string;
-  configuration: string;
-  designations: string[];
-}) {
-  const [rows, setRows] = useState<string[][]>();
-  const [busy, setBusy] = useState(false);
-  const [status, message] = useState("");
-  async function refresh() {
-    setBusy(true);
-    setRows(undefined);
-    message("");
+  projectId, configuration, designations, rules, onNotify, refresh,
+}: CoverageProps & { refresh: () => void }) {
+  const [users, setUsers] = useState<Users | null>();
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    projectUsersService.listAllByProject(projectId).then(
+      result => { if (!cancelled) setUsers(result); },
+      () => { if (!cancelled) setUsers(null); },
+    );
+    return () => { cancelled = true; };
+  }, [projectId]);
+
+  const rows = useMemo(() => coverage(users ?? [], designations, configuration),
+    [users, designations, configuration]);
+  const { counts, gaps, blocked } = useMemo(() => summarizeCoverage(rows, rules), [rows, rules]);
+  if (users === undefined) return <p role="status">Checking the Reportee Map…</p>;
+  if (!users) return (
+    <div role="alert">
+      <p>Could not load the full Reportee Map.</p>
+      <button type="button" onClick={refresh}>Try again</button>
+    </div>
+  );
+
+  async function exportList() {
+    setExporting(true);
     try {
-      setRows(await fetchCoverage(projectId, designations, configuration));
+      await downloadCoverage(gaps);
+      onNotify({ type: "success", message: "Coverage list exported · employees with no L1, no L2 or neither" });
     } catch {
-      message("Could not load the full Reportee Map. Try again.");
+      onNotify({ type: "error", message: "Could not export approver coverage. Try again." });
     } finally {
-      setBusy(false);
+      setExporting(false);
     }
   }
   return (
-    <section className={styles.panel}>
-      <h3>Approver coverage</h3>
-      <p>
-        Check active employees in the selected designations. Manager 1 and Manager 2 are read
-        independently from the Reportee Map. An inactive manager, self-mapping or repeated L2 counts as missing.
-      </p>
-      <button type="button" disabled={busy || !designations.some(Boolean)} onClick={refresh}>
-        {busy ? "Checking…" : "Check coverage"}
-      </button>
-      {rows && (
-        <>
-          <dl className={styles.coverage} aria-live="polite">
-            {categories.map(category => (
-              <div key={category}>
-                <dt>{category}</dt>
-                <dd>{rows.filter(row => row[6] === category).length}</dd>
-              </div>
-            ))}
-          </dl>
-          <button
-            type="button"
-            onClick={() => {
-              download(rows.filter((row) => row[6] !== categories[0]));
-              message("Exported employees missing L1, L2 or both.");
-            }}
-          >
-            Export missing mappings for Excel
-          </button>
-        </>
-      )}
-      <span role="status">{status}</span>
-    </section>
+    <>
+
+      <dl className={styles.coverage} aria-live="polite">
+        {categories.map((category, index) => (
+          <div key={category}>
+            <dt>{index === 0 ? "L1 and L2 mapped" : category}</dt>
+            <dd>{counts[index].toLocaleString("en-IN")}</dd>
+          </div>
+        ))}
+      </dl>
+      <div role="status">
+        {!rows.length ? "No active employees in the selected designations." :
+          !gaps.length ? "Every active employee has both managers mapped." :
+          <p>{gaps.length} of {rows.length} active employees missing L1, L2 or both.</p>}
+        {blocked > 0 && (
+          <p className={styles.warn}>These rules would block {blocked} {blocked === 1 ? "employee" : "employees"} from submitting a claim.</p>
+        )}
+      </div>
+      <div className={styles.exports}>
+        <button type="button" disabled={exporting} onClick={refresh}>Refresh</button>
+        <button type="button" disabled={exporting || !gaps.length} onClick={exportList}>
+          {exporting ? "Exporting…" : "Export list"}
+        </button>
+      </div>
+    </>
   );
 }

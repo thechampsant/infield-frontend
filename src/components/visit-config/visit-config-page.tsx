@@ -1,7 +1,7 @@
 "use client";
 import { ManagerCoverage } from "@/components/approval/manager-coverage";
 import { ManagerEditor } from "@/components/approval/manager-editor";
-import { cleanLevel, loadRules, readLevel, settings, validateRules, type Rules } from "@/lib/approval/manager-rules";
+import { cleanLevel, loadRules, newRules, readLevel, settings, validateRules, type Rules } from "@/lib/approval/manager-rules";
 
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -1208,12 +1208,21 @@ export function VisitConfigPage({
                       <input
                         type="checkbox"
                         checked={approval.approvalWorkflowEnabled}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          const enabled = event.target.checked;
+                          if (!isOdDaySummary && !activeDesignationId) {
+                            setEditor(current => ({
+                              ...current,
+                              approvalWorkflowEnabled: enabled,
+                              rules: enabled ? current.rules ?? newRules() : current.rules,
+                            }));
+                            return;
+                          }
                           updateApproval((current) => ({
                             ...current,
-                            approvalWorkflowEnabled: event.target.checked,
+                            approvalWorkflowEnabled: enabled,
                             approvalLevels:
-                              event.target.checked && current.approvalLevels.length === 0
+                              enabled && current.approvalLevels.length === 0
                                 ? [
                                     {
                                       level: 1,
@@ -1224,8 +1233,8 @@ export function VisitConfigPage({
                                     },
                                   ]
                                 : current.approvalLevels,
-                          }))
-                        }
+                          }));
+                        }}
                       />
                       <span>
                         <strong>Enable Visit Day Approval Workflow</strong>
@@ -1262,11 +1271,11 @@ export function VisitConfigPage({
                           </span>
                         </label>
                         {!isOdDaySummary && <ManagerEditor visit types={["Visit claims"]} value={editor.rules}
-                          legacy={approval.approvalLevels.length > 0} locked={editor.savedRules}
-                          onChange={rules => setEditor(current => ({...current, rules}))} />}
-                        {!isOdDaySummary && editor.rules && (
-                          <ManagerCoverage projectId={projectId} configuration="Visits › Claims" designations={editor.designationIds} />
-                        )}
+                          legacy={approval.approvalLevels.length > 0} locked={!activeDesignationId || editor.savedRules}
+                          onChange={rules => setEditor(current => ({...current, rules}))}>
+                          <ManagerCoverage projectId={projectId} configuration="Visits › Claims"
+                            designations={editor.designationIds} rules={editor.rules} onNotify={setToast} />
+                        </ManagerEditor>}
                         {(isOdDaySummary || !editor.rules) && <>
                         <div className="visit-approval-list">
                           {approval.approvalLevels.map((level, index) => (

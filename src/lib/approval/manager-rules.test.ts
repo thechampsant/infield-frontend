@@ -5,7 +5,7 @@ import { apiClient } from "../api/api-client";
 import { claimsConfigService } from "../api/claims-config-service";
 import { normalizeVisitConfig } from "../api/visit-config-service";
 import { visitApprovalWorkflowForSave } from "@/components/visit-config/visit-config-page";
-import { sharedPayload } from "@/components/claims-config/claims-config-page";
+import { sharedPayload, toEditorTemplate } from "@/components/claims-config/claims-config-page";
 import { emptyRejectionReasons } from "./rejection-reasons";
 import { coverage } from "@/components/approval/manager-coverage";
 afterEach(() => vi.restoreAllMocks());
@@ -56,6 +56,20 @@ describe("shared manager rules", () => {
     ).toEqual(r);
     expect(sharedPayload()).toEqual({});
   });
+  it("only defaults new configurations to shared rules and preserves disabled saved levels", async () => {
+    const fresh = toEditorTemplate(null);
+    expect(fresh.rules).toEqual(newRules());
+    const rules = newRules();
+    rules.levels[0].timeLimitDays = 18;
+    const payload = sharedPayload(rules, false);
+    vi.spyOn(apiClient, "get").mockResolvedValue([{ _id: "disabled", ...payload }, { _id: "existing" }]);
+    const [disabled, existing] = await claimsConfigService.listAllConfigs("project");
+    const editor = toEditorTemplate(disabled);
+    expect(editor.approvalEnabled).toBe(false);
+    expect(editor.savedRules).toBe(true);
+    expect(sharedPayload(editor.rules, editor.approvalEnabled)).toEqual(payload);
+    expect(toEditorTemplate(existing).rules).toBeUndefined();
+  });
   it("keeps legacy designation workflows per type", async () => {
     vi.spyOn(apiClient, "get").mockResolvedValue([
       {
@@ -73,6 +87,9 @@ describe("shared manager rules", () => {
     ]);
     const [saved] = await claimsConfigService.listAllConfigs("project");
     expect(saved.approvalWorkflow).toBeUndefined();
+    const editor = toEditorTemplate(saved);
+    expect(sharedPayload(editor.rules)).toEqual({});
+    expect(editor.claimTypes[0].approvalWorkflow?.levels[0].designationId).toBe("a");
     expect(saved.claimTypes[0].approvalWorkflow?.levels[0]).toMatchObject({
       designationId: "a",
       autoActionDays: 8,
@@ -152,9 +169,14 @@ describe("manager editor", () => {
     const html = renderToStaticMarkup(
       createElement(ManagerEditor, { value, types: ["Travel", "Meals"], onChange: () => {}, locked: true }),
     );
-    expect(html).toContain("Travel · Meals");
+    expect(html).toContain("Travel, Meals");
+    expect(html).toContain("Approval levels · all claim types");
+    expect(html).toContain("moves to the next level");
+    expect(html).toContain("auto-rejects");
+    expect(html).toContain('aria-pressed="true">Both');
+    expect(html.indexOf("Approval levels · all claim types")).toBeLessThan(html.indexOf("Project Admin Escalation"));
     expect(html).toContain("Message when submission is blocked");
-    expect(html.match(/No next manager for this employee/g)).toHaveLength(1);
+    expect(html.match(/aria-label="No next manager for this employee"/g)).toHaveLength(1);
     expect(html).not.toContain("Add manager level");
     expect(html).not.toContain("Discard shared rules");
     expect(html).toMatch(/<option[^>]+value="V5_FINANCE"[^>]*disabled/);

@@ -1,6 +1,7 @@
 "use client";
+import approvalStyles from "@/components/approval/manager-editor.module.css";
 import { ManagerEditor } from "@/components/approval/manager-editor";
-import { cleanLevel, loadRules, readLevel, settings, validateRules, type Rules } from "@/lib/approval/manager-rules";
+import { cleanLevel, loadRules, newRules, readLevel, settings, validateRules, type Rules } from "@/lib/approval/manager-rules";
 import { ManagerCoverage } from "@/components/approval/manager-coverage";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -12,6 +13,7 @@ import {
   Plus,
   Trash2,
   ChevronDown,
+  CreditCard,
 } from "lucide-react";
 import {
   claimsConfigService,
@@ -91,6 +93,7 @@ type EditorClaimType = {
 type EditorTemplate = {
   rules?: Rules;
   savedRules?: boolean;
+  approvalEnabled?: boolean;
   id: string;
   configType: ConfigType;
   templateName: string;
@@ -157,16 +160,18 @@ function createEmptyTemplate(): EditorTemplate {
     isModuleEnabled: true,
     backdateEnabled: true,
     backdateDays: "7",
+    rules: newRules(),
     claimTypes: [createEmptyClaimType()],
   };
 }
 
-function toEditorTemplate(template: ClaimsTemplateDocument | null): EditorTemplate {
+export function toEditorTemplate(template: ClaimsTemplateDocument | null): EditorTemplate {
   if (!template) return createEmptyTemplate();
   const configType: ConfigType = template.isTemplate ? "template" : "direct";
   const directDesignationId = template.designationId ?? template.applicableDesignations[0] ?? "";
   return {
     rules: loadRules(template, template.approvalWorkflow?.levels.flatMap(level => readLevel({...level}) ?? []) ?? [], template.approvalWorkflow?.notifyApproverOnRoute),
+    approvalEnabled: template.approvalWorkflow?.isEnabled,
     savedRules: Boolean(template.approvalWorkflow?.levels.some(level => level.approverType)),
     id: template.id,
     configType,
@@ -279,10 +284,10 @@ function withSavedRejectionReasons(claimType: EditorClaimType): EditorClaimType 
     : claimType;
 }
 
-export function sharedPayload(rules?: Rules): Pick<ClaimsTemplateDocument, "approvalWorkflow" | "projectAdminEscalationEnabled" | "allLevelsSkippedAction" | "blockMessage"> {
+export function sharedPayload(rules?: Rules, enabled = true): Pick<ClaimsTemplateDocument, "approvalWorkflow" | "projectAdminEscalationEnabled" | "allLevelsSkippedAction" | "blockMessage"> {
   if (!rules) return {};
   const approvalWorkflow: ClaimApprovalWorkflow = {
-    isEnabled: true,
+    isEnabled: enabled,
     notifyApproverOnRoute: rules.notifyApproverOnRoute,
     levels: rules.levels.map((level, index) => ({
       ...cleanLevel(level), order: index + 1, autoAction: "None", autoActionDays: 0,
@@ -582,12 +587,12 @@ export function ClaimsConfigPage({
         : ""
       : activeTemplate.templateName;
 
-  const selectedSettingsDesignationIds =
-    configType === "template"
+  const selectedSettingsDesignationIds = useMemo(
+    () => configType === "template"
       ? activeTemplate.designationIds
-      : activeTemplate.designationId
-        ? [activeTemplate.designationId]
-        : [];
+      : activeTemplate.designationId ? [activeTemplate.designationId] : [],
+    [configType, activeTemplate.designationIds, activeTemplate.designationId],
+  );
 
   const activeConfigurationLabel =
     configType === "direct" && activeTemplate.designationId
@@ -710,7 +715,7 @@ export function ClaimsConfigPage({
       ? [...validateTemplate(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)]
       : [...validateDirectConfig(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)];
     
-    const shared = sharedPayload(activeTemplate.rules);
+    const shared = sharedPayload(activeTemplate.rules, activeTemplate.approvalEnabled);
     if (activeTemplate.rules) errors.push(...validateRules(activeTemplate.rules));
     setFormErrors(errors);
     if (errors.length > 0) {
@@ -747,6 +752,9 @@ export function ClaimsConfigPage({
               backdateConfig: payload.backdateConfig,
             })
           : await claimsConfigService.createTemplate(payload);
+
+        // The shared workflow is already persisted, even if a later type update fails.
+        if (shared.approvalWorkflow) setActiveTemplate(current => ({ ...current, savedRules: true, id: savedTemplate.id }));
 
         // Update designations
         let nextTemplate = savedTemplate;
@@ -878,6 +886,8 @@ export function ClaimsConfigPage({
 
         // Create direct config
         const savedConfig = await claimsConfigService.createDirectConfig(payload);
+
+        if (shared.approvalWorkflow) setActiveTemplate(current => ({ ...current, savedRules: true, id: savedConfig.id }));
 
         // Save claim types with designationId
         // First, remove claim types that were deleted in the editor
@@ -1303,37 +1313,16 @@ export function ClaimsConfigPage({
                   </div>
                 </section>
 
-                <ManagerEditor
-                  types={activeTemplate.claimTypes.map(t => t.name)}
-                  value={activeTemplate.rules}
-                  locked={activeTemplate.savedRules}
-                  legacy={activeTemplate.claimTypes.some(t => t.approvalWorkflow?.levels.length)}
-                  onChange={rules => updateTemplate("rules", rules)}
-                />
-                <ManagerCoverage projectId={projectId} configuration={activeConfigurationLabel}
-                  designations={configType === "template" ? activeTemplate.designationIds : [activeTemplate.designationId ?? ""]} />
-
-                <section className="claims-sectionCard">
-                  <div className="claims-sectionCard__head">
-                    <div>
-                      <p className="claims-sectionEyebrow">Claim setup</p>
-                      <h2>Claim Types</h2>
-                    </div>
-                    <button
-                      className="claims-cardBtn"
-                      onClick={() =>
-                        updateTemplate("claimTypes", [
-                          ...activeTemplate.claimTypes,
-                          createEmptyClaimType(),
-                        ])
-                      }
-                    >
-                      <Plus size={12} /> Add Claim Type
-                    </button>
-                  </div>
-
+                <details open className={approvalStyles.accordion}>
+                  <summary>
+                    <CreditCard aria-hidden="true" />
+                    <span>Claim Types &amp; Caps<small>Per-type caps and conditional sub-fields. Visit claims are set in Visits.</small></span>
+                    <ChevronDown aria-hidden="true" />
+                  </summary>
+                  <div className={approvalStyles.types}>
                   <div className="claims-infoStrip">
-                    Each claim type can have a fixed cap or a conditional sub-field with per-value caps.
+                    Each claim type has its own cap and claim form.
+                    {activeTemplate.rules && " The approval settings below apply to every claim type."}
                   </div>
 
                   <div className="claims-accordionList">
@@ -1358,7 +1347,9 @@ export function ClaimsConfigPage({
                             <ChevronDown size={16} className="claims-accordion__chevron" />
                             <div className="claims-accordion__titleWrap">
                               <strong>{claimType.name || `Untitled Type ${index + 1}`}</strong>
-                              <span>{capLabel}</span>
+                              <span>{capLabel}{activeTemplate.rules && (activeTemplate.approvalEnabled === false
+                                ? " · Approval off"
+                                : " · " + activeTemplate.rules.levels.map((_, i) => "L" + (i + 1)).join(" → "))}</span>
                             </div>
                             <span className={`claims-statusPill${claimType.active ? " active" : ""}`}>
                               {claimType.active ? "Active" : "Inactive"}
@@ -1841,7 +1832,35 @@ export function ClaimsConfigPage({
                       );
                     })}
                   </div>
-                </section>
+                  <button type="button"
+                      className="claims-cardBtn"
+                      onClick={() =>
+                        updateTemplate("claimTypes", [
+                          ...activeTemplate.claimTypes,
+                          createEmptyClaimType(),
+                        ])
+                      }
+                    >
+                      <Plus size={12} /> Add Claim Type
+                  </button>
+                  </div>
+                </details>
+
+                <ManagerEditor
+                  key={activeTemplate.id}
+                  types={activeTemplate.claimTypes.map(t => t.name)}
+                  value={activeTemplate.rules}
+                  enabled={activeTemplate.approvalEnabled !== false}
+                  onEnable={enabled => updateTemplate("approvalEnabled", enabled)}
+                  locked={!activeTemplate.id || activeTemplate.savedRules}
+                  legacy={activeTemplate.claimTypes.some(t => t.approvalWorkflow?.levels.length)}
+                  onChange={rules => setActiveTemplate(current => ({
+                    ...current, rules, approvalEnabled: rules ? current.approvalEnabled ?? true : undefined,
+                  }))}
+                >
+                  <ManagerCoverage projectId={projectId} configuration={activeConfigurationLabel}
+                    designations={selectedSettingsDesignationIds} rules={activeTemplate.rules} onNotify={setToast} />
+                </ManagerEditor>
               </div>
 
               <aside className="claims-editorSide">
