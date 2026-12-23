@@ -3,6 +3,18 @@ import { inboxSubmissionFields } from "./inbox-resubmission";
 import { formatFieldValue, resolveFields } from "@/components/inbox-items/inbox-format";
 
 describe("Inbox resubmission fields", () => {
+  it.each(["Approval levels · Orient", "Visit claims · Visits › Claims"])("shows saved rules once for %s", value => {
+    const moduleData = { rulesLabel: "Rules: " + value };
+    expect(inboxSubmissionFields([{ label: "Rules Label", value: moduleData.rulesLabel }], moduleData))
+      .toEqual([{ label: "Rules", value, fullWidth: true }]);
+    const sections = [{ sectionKey: "details", sectionTitle: "Details", sectionType: "fields", displayOrder: 1,
+      fields: [{ fieldKey: "rulesLabel", label: "Rules Label", dataType: "text", displayOrder: 1 }] }];
+    for (const metadata of [sections, []]) {
+      expect(resolveFields(metadata, moduleData)).toMatchObject([{ label: "Rules", value }]);
+      expect(resolveFields(metadata, { rulesLabel: null })).toEqual([]);
+    }
+  });
+
   it("shows Re-Applied: Yes in the workspace inbox only on retries", () => {
     const fields = [{ label: "ROOT REQUEST ID", value: "internal-id" }, { label: "RESUBMISSION METADATA VERSION", value: "1" }, { label: "Reason", value: "Personal" }];
     expect(inboxSubmissionFields(fields, { reApplied: "Yes" })).toEqual([

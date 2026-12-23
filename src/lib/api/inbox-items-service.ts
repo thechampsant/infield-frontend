@@ -76,6 +76,7 @@ export type InboxPaRoutingTag = "no_manager" | "sla_escalated" | "manager_inacti
 export const INBOX_PA_ROUTING_TAGS: InboxPaRoutingTag[] = ["no_manager", "sla_escalated", "manager_inactive"];
 
 export interface InboxItem {
+  workflowStatusLabel?: string;
   inboxItemId: string;
   module: string;
   requestType: string;
@@ -199,6 +200,7 @@ function normalizeItem(raw: Record<string, unknown>): InboxItem {
     },
     submittedDate: (raw.submittedDate as string) ?? "",
     currentStatus: (raw.currentStatus as string) ?? "",
+    workflowStatusLabel: typeof raw.workflowStatusLabel === "string" ? raw.workflowStatusLabel : undefined,
     currentLevel: (raw.currentLevel as number) ?? 1,
     totalLevels: (raw.totalLevels as number) ?? 1,
     slaDeadline: (raw.slaDeadline as string) ?? "",

@@ -1,3 +1,4 @@
+import { readLevel, readSettings, type ManagerLevel, type Escalation } from "@/lib/approval/manager-rules";
 import { ApiError, apiClient } from "./api-client";
 import type { UdfSchemaField } from "./udf-config-service";
 import { normalizeRejectionReasonsDto, type RejectionReasonsConfig } from "@/lib/approval/rejection-reasons";
@@ -42,10 +43,10 @@ export interface LandingFieldSet {
   udfSchemaKey: string;
 }
 
-export type VisitApprovalApproverType = "direct_manager" | "designation" | "mapped_od_approver";
+export type VisitApprovalApproverType = ManagerLevel["approverType"] | "direct_manager" | "designation" | "mapped_od_approver";
 export type ApprovalAutoAction = "None" | "AutoApprove" | "AutoReject";
 
-export interface VisitApprovalLevel {
+export interface VisitApprovalLevel extends Partial<Omit<ManagerLevel, "name" | "approverType">> {
   level: number;
   label?: string;
   approverType?: VisitApprovalApproverType;
@@ -69,7 +70,7 @@ export interface VisitClaimDistanceCappingConfig {
   maxDistanceKm: number;
 }
 
-export interface VisitConfigDocument {
+export interface VisitConfigDocument extends Escalation {
   id: string;
   projectId: string;
   designationId: string;
@@ -115,7 +116,7 @@ export interface VisitConfigDocument {
   lastSavedAt: string;
 }
 
-export interface UpsertVisitConfigInput {
+export interface UpsertVisitConfigInput extends Escalation {
   projectId: string;
   designationId: string;
   designationIds?: string[];
@@ -227,9 +228,11 @@ function normalizeApprovalWorkflow(value: unknown, isOd = false): VisitApprovalW
         const approverType = text(level.approverType);
         const autoAction = normalizeApprovalAutoAction(level);
         return {
+          ...(!isOd && readLevel(level)),
           level: num(level.level, index + 1),
           label: text(level.label),
           approverType:
+            (!isOd && (approverType === "MANAGER_1" || approverType === "MANAGER_2")) ||
             approverType === "designation" || (isOd && approverType === "mapped_od_approver")
               ? approverType
               : "direct_manager",
@@ -293,6 +296,7 @@ export function normalizeVisitConfig(
     },
     daySummaryEnabled: bool(raw.daySummaryEnabled),
     blockVisitAfterAttendanceCheckout: bool(raw.blockVisitAfterAttendanceCheckout),
+    ...readSettings(raw),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     ...(raw.odApprovalWorkflow ? { odApprovalWorkflow: normalizeApprovalWorkflow(raw.odApprovalWorkflow, true) } : {}),
     claimDistanceCapping: {

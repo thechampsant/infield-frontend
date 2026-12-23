@@ -20,6 +20,8 @@ import {
   REGULARIZATION_AUTO_ACTION_MAX_DAYS,
   normalizeTakeOver,
   attendanceConfigService,
+  randomRepeatAlertSchedule,
+  repeatAlertsDontFitMessage,
 } from "@/lib/api/attendance-config";
 import { designationService, type Designation } from "@/lib/api/designation-service";
 import { ResubmissionAttemptsField } from "@/components/approval/resubmission-attempts-field";
@@ -528,6 +530,7 @@ export function AttendanceConfigEdit({
               </div>
               <FieldError message={errors.randomAttendanceMaxNotificationsPerDay} />
               <FieldError message={errors.randomAttendanceResponseWindowMinutes} />
+              <RepeatAlertSettings form={form} errors={errors} onChange={onChange} />
               <FormGroup label="Expired window message">
                 <textarea
                   className="form-input"
@@ -2154,6 +2157,70 @@ function WhRow({
 
 function InfoBanner({ children }: { children: React.ReactNode }) {
   return <div className="info-banner">{children}</div>;
+}
+
+function RepeatAlertSettings({
+  form,
+  errors,
+  onChange,
+}: {
+  form: AttendanceConfigForm;
+  errors: Record<string, string>;
+  onChange: ChangeFn;
+}) {
+  const count = form.randomAttendanceRepeatAlertCount;
+  const interval = form.randomAttendanceRepeatIntervalMinutes;
+  const windowMinutes = form.randomAttendanceResponseWindowMinutes;
+  const inputsValid =
+    Number.isInteger(count) && count >= 1 && count <= 10 &&
+    Number.isInteger(interval) && interval >= 1 && interval <= 60 &&
+    windowMinutes >= 5 && windowMinutes <= 60;
+  const schedule = inputsValid ? randomRepeatAlertSchedule(count, interval, windowMinutes) : null;
+  const liveFitError = schedule && !schedule.fits
+    ? repeatAlertsDontFitMessage(schedule.maxThatFit, windowMinutes, interval)
+    : undefined;
+  const perDay = Math.round(form.randomAttendanceMaxNotificationsPerDay) * (schedule?.offsets.length ?? 1);
+
+  return (
+    <>
+      <div className="form-row-2">
+        <FormGroup label="Send same alert up to (times)" required>
+          <input
+            type="number"
+            className="form-input"
+            min={1}
+            max={10}
+            step={1}
+            value={count}
+            onChange={(e) => onChange("randomAttendanceRepeatAlertCount", numberValue(e.target.value))}
+          />
+          <p className="setting-hint">Times per check, including the first. 1 means no repeats.</p>
+        </FormGroup>
+        <FormGroup label="Repeat every (minutes)" required>
+          <input
+            type="number"
+            className="form-input"
+            min={1}
+            max={60}
+            step={1}
+            value={interval}
+            onChange={(e) => onChange("randomAttendanceRepeatIntervalMinutes", numberValue(e.target.value))}
+          />
+          <p className="setting-hint">Repeats stop as soon as the employee responds.</p>
+        </FormGroup>
+      </div>
+      <FieldError message={errors.randomAttendanceRepeatAlertCount} />
+      <FieldError message={errors.randomAttendanceRepeatIntervalMinutes} />
+      <FieldError message={liveFitError ?? (schedule?.fits ? undefined : errors.randomAttendanceRepeatAlerts)} />
+      {schedule && schedule.fits && count > 1 && (
+        <div className="flat-mode-note">
+          <strong>Alerts per check:</strong>{" "}
+          {schedule.offsets.map((m) => `${m} min`).join(", ")} &middot; marked missed at {windowMinutes} min.
+          {" "}Up to {perDay} pushes per day per employee.
+        </div>
+      )}
+    </>
+  );
 }
 
 function FieldError({ message }: { message?: string }) {

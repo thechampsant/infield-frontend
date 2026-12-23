@@ -7,7 +7,7 @@ import type {
   InboxDisplayField,
   InboxDisplaySection,
 } from "@/lib/api/inbox-items-service";
-import { isVisibleInboxField } from "@/lib/inbox-resubmission";
+import { inboxRulesLabel, isVisibleInboxField } from "@/lib/inbox-resubmission";
 
 // ─── Time ago ─────────────────────────────────────────────────────────────
 
@@ -135,6 +135,13 @@ export function resolveFields(
   sections: InboxDisplaySection[],
   moduleData: Record<string, unknown>
 ): ResolvedField[] {
+  const fields = resolveMetadataFields(sections, moduleData);
+  return fields.map(field => field.fieldKey === "rulesLabel"
+    ? { ...field, label: "Rules", value: inboxRulesLabel(field.value), dataType: "text", isImage: false }
+    : field);
+}
+
+function resolveMetadataFields(sections: InboxDisplaySection[], moduleData: Record<string, unknown>): ResolvedField[] {
   const fieldSections = sections.filter((s) => s.sectionType === "fields");
 
   // No field sections → fallback: raw moduleData

@@ -146,6 +146,7 @@ export interface AvailableAction {
 }
 
 export interface InboxItemWithMetadata {
+  workflowStatusLabel?: string;
   inboxItemId: string;
   module: string;
   requestType: string;

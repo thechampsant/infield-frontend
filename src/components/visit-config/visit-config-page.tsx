@@ -1,4 +1,8 @@
 "use client";
+import { ManagerCoverage } from "@/components/approval/manager-coverage";
+import { ManagerEditor } from "@/components/approval/manager-editor";
+import { cleanLevel, loadRules, newRules, readLevel, settings, validateRules, type Rules } from "@/lib/approval/manager-rules";
+
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -62,6 +66,8 @@ interface ApprovalEditor {
 }
 
 interface EditorState extends ApprovalEditor {
+  rules?: Rules;
+  savedRules?: boolean;
   designationIds: string[];
   isModuleEnabled: boolean;
   mandatoryCheckIn: boolean;
@@ -157,6 +163,8 @@ function workflowToEditor(workflow: VisitConfigDocument["approvalWorkflow"]): Ap
 
 function toEditor(config: VisitConfigDocument): EditorState {
   return {
+    rules: loadRules(config, config.approvalWorkflow.levels.flatMap(level => readLevel({...level}) ?? [])),
+    savedRules: config.approvalWorkflow.levels.some(level => level.approverType?.startsWith("MANAGER_")),
     designationIds: [config.designationId],
     isModuleEnabled: config.isModuleEnabled,
     mandatoryCheckIn: config.mandatoryCheckIn,
@@ -185,7 +193,17 @@ function toEditor(config: VisitConfigDocument): EditorState {
   };
 }
 
-export function visitApprovalWorkflowForSave(editor: ApprovalEditor & Pick<EditorState, "reimbursementEnabled">) {
+export function visitApprovalWorkflowForSave(editor: ApprovalEditor & Pick<EditorState, "reimbursementEnabled" | "rules">) {
+  if (editor.rules) {
+    return {
+      ...approvalWorkflowForSave(editor, false),
+      isEnabled: editor.reimbursementEnabled && editor.approvalWorkflowEnabled,
+      levels: editor.rules.levels.map((source, index) => {
+        const { name, ...level } = cleanLevel(source);
+        return { ...level, level: index + 1, label: name, autoAction: "None" as const, autoActionDays: 0 };
+      }),
+    };
+  }
   return approvalWorkflowForSave({
     ...editor,
     approvalWorkflowEnabled: editor.reimbursementEnabled && editor.approvalWorkflowEnabled,
@@ -248,6 +266,7 @@ function validate(editor: EditorState): string[] {
     if (!isOd && !editor.daySummaryEnabled) {
       errors.push("Visit Day Summary should be enabled before enabling Visit day approval.");
     }
+    if (isOd || !editor.rules) {
     if (approval.approvalLevels.length === 0) {
       errors.push("Visit approval workflow must include at least one approval level.");
     }
@@ -286,8 +305,10 @@ function validate(editor: EditorState): string[] {
         errors.push(`Approval level ${levelNumber} auto action days must be between 1 and 30.`);
       }
     });
+    }
     errors.push(...validateRejectionReasons(approval.rejectionReasons));
   }
+  if (!isOd && editor.rules) errors.push(...validateRules(editor.rules));
   if (editor.reimbursementEnabled && editor.claimDistanceCappingEnabled) {
     if (Number(editor.claimMaxDistanceKm) <= 0) {
       errors.push("Visit claim distance capping requires a positive maximum distance.");
@@ -633,7 +654,7 @@ export function VisitConfigPage({
       ...(!isOdDaySummary ? { daySummaryEnabled: editor.reimbursementEnabled && editor.daySummaryEnabled } : {}),
       blockVisitAfterAttendanceCheckout: editor.blockVisitAfterAttendanceCheckout,
       ...(!isOdDaySummary
-        ? { approvalWorkflow: visitApprovalWorkflowForSave(editor) }
+        ? { ...(editor.rules ? settings(editor.rules) : {}), approvalWorkflow: visitApprovalWorkflowForSave(editor) }
         : editor.odApproval
           ? { odApprovalWorkflow: approvalWorkflowForSave(editor.odApproval, true) }
           : {}),
@@ -1034,6 +1055,9 @@ export function VisitConfigPage({
                     <span className={`visit-status ${config.status}`}>{config.status}</span>
                     <h2>{designations.find((item) => item.id === config.designationId)?.name ?? config.designationId}</h2>
                     <p>{config.visitType === "direct" ? "Direct visit" : config.storeMappingMode === "pjp" ? "PJP store visit" : "Direct-store visit"} · {config.journeyTabs.filter((tab) => tab.isActive).length} tabs</p>
+                    {config.daySummaryMode !== "od_visit" && (
+                      <p>Project Admin escalation: {config.projectAdminEscalationEnabled === false ? "Off" : "On"}</p>
+                    )}
                   </div>
                   <div className="visit-card-actions">
                     <button onClick={() => void startEdit(config)}>Edit</button>
@@ -1059,6 +1083,12 @@ export function VisitConfigPage({
               <div className={`visit-step ${view === "review" ? index <= 2 ? "active" : "" : index === 0 ? "active" : ""}`} key={label}><span>{index + 1}</span>{label}</div>
             ))}
           </div>
+          {errors.length > 0 && (
+            <div className="visit-errors" role="alert">
+              <strong>Can’t save yet: {errors.length} {errors.length === 1 ? "issue" : "issues"}</strong>
+              {errors.map((error, index) => <div key={index}>{error}</div>)}
+            </div>
+          )}
           {view === "review" ? (
             <div className="visit-review-card">
               <h2>Ready to publish</h2>
@@ -1184,12 +1214,21 @@ export function VisitConfigPage({
                       <input
                         type="checkbox"
                         checked={approval.approvalWorkflowEnabled}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          const enabled = event.target.checked;
+                          if (!isOdDaySummary && !activeDesignationId) {
+                            setEditor(current => ({
+                              ...current,
+                              approvalWorkflowEnabled: enabled,
+                              rules: enabled ? current.rules ?? newRules() : current.rules,
+                            }));
+                            return;
+                          }
                           updateApproval((current) => ({
                             ...current,
-                            approvalWorkflowEnabled: event.target.checked,
+                            approvalWorkflowEnabled: enabled,
                             approvalLevels:
-                              event.target.checked && current.approvalLevels.length === 0
+                              enabled && current.approvalLevels.length === 0
                                 ? [
                                     {
                                       level: 1,
@@ -1200,8 +1239,8 @@ export function VisitConfigPage({
                                     },
                                   ]
                                 : current.approvalLevels,
-                          }))
-                        }
+                          }));
+                        }}
                       />
                       <span>
                         <strong>Enable Visit Day Approval Workflow</strong>
@@ -1237,6 +1276,14 @@ export function VisitConfigPage({
                             <small>Sends email to the current approver when the request is assigned to them.</small>
                           </span>
                         </label>
+                        {!isOdDaySummary && <ManagerEditor visit types={["Visit claims"]} value={editor.rules}
+                          legacy={approval.approvalLevels.length > 0} locked={!activeDesignationId || editor.savedRules}
+                          onEscalationOff={() => setToast({ type: "success", message: "Project Admin escalation off" })}
+                          onChange={rules => setEditor(current => ({...current, rules}))}>
+                          <ManagerCoverage projectId={projectId} configuration="Visits › Claims"
+                            designations={editor.designationIds} rules={editor.rules} onNotify={setToast} />
+                        </ManagerEditor>}
+                        {(isOdDaySummary || !editor.rules) && <>
                         <div className="visit-approval-list">
                           {approval.approvalLevels.map((level, index) => (
                             <div className="visit-approval-row" key={index}>
@@ -1347,6 +1394,7 @@ export function VisitConfigPage({
                             <Plus size={14} /> Add approval level
                           </button>
                         </div>
+                        </>}
                         <RejectionReasonsSection
                           value={approval.rejectionReasons}
                           onChange={(next) => updateApproval((current) => ({ ...current, rejectionReasons: next }))}
@@ -1503,7 +1551,6 @@ export function VisitConfigPage({
                   <div className="visit-add-tab"><input placeholder="New tab name" value={newTabName} onChange={(event) => setNewTabName(event.target.value)} /><button disabled={!newTabName.trim() || saving} onClick={() => void addTab()}><Plus size={14} /> Add tab</button></div>
                 </section>
 
-              {errors.length > 0 && <div className="visit-errors">{errors.map((error) => <div key={error}>{error}</div>)}</div>}
               <div className="visit-savebar">
                 <span>{activeDesignationId ? "Changes update the existing database configuration." : "Configuration and journey tabs will be created together."}</span>
                 <div>

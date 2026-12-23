@@ -77,6 +77,7 @@ export interface ProjectUser extends User {
   employeeCode?: string;
   designationId?: string;
   reporteeIds: string[];
+  manager2Id?: string;
 }
 
 export interface Store {
