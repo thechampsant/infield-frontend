@@ -39,6 +39,13 @@ describe("pages a sub-admin can open", () => {
     expect(subAdminPageAccess(subAdmin(), path ? `${base}/${path}` : base)).toBe(expected);
   });
 
+  it("opens the Inbox only with Approve requests and a module that has requests", () => {
+    const page = (extra: Parameters<typeof subAdmin>[0]) => subAdminPageAccess(subAdmin(extra), `${base}/inbox-items`);
+    expect(page({ modules: { leave: "VIEW" }, actions: ["APPROVE_REQUESTS"] })).toBe("EDIT");
+    expect(page({ modules: { leave: "EDIT" }, actions: ["EXPORT"] })).toBe("NONE");
+    expect(page({ modules: { reports: "VIEW" }, actions: ["APPROVE_REQUESTS"] })).toBe("NONE");
+  });
+
   it("never opens another console", () => {
     expect(subAdminPageAccess(subAdmin(), "/super-admin/accounts")).toBe("NONE");
   });
