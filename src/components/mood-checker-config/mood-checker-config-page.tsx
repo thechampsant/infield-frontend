@@ -120,7 +120,7 @@ export function MoodCheckerConfigPage({
   projectCode: string;
 }) {
   const { user } = useAuth();
-  const readOnly = !canManageModules(user);
+  const readOnly = !canManageModules(user, "mood-checker");
   const base = projectAdminBase(accountCode, projectCode);
 
   const [view, setView] = useState<View>("list");

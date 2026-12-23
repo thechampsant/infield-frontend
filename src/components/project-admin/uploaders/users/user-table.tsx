@@ -1,5 +1,7 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
+import { isSubAdmin } from "@/lib/auth/sub-admin";
 import { useState } from "react";
 import { Users, CheckCircle, XCircle } from "lucide-react";
 import {
@@ -74,7 +76,8 @@ export function UserTable({
   const [reactivationError, setReactivationError] = useState<string | null>(null);
   const { user: viewer } = useAuth();
   const canCorrectExit = hasPermission(viewer, "user:update");
-  const canDeactivate = hasPermission(viewer, "user:delete");
+  // For a sub-admin, the button itself checks the access profile.
+  const canDeactivate = hasPermission(viewer, "user:delete") || isSubAdmin(viewer);
   const [exitCorrection, setExitCorrection] = useState<{
     userId: string;
     date: string;
@@ -347,21 +350,25 @@ export function UserTable({
         serverPagination={pagination}
         toolbarRight={
           <>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onOpenUDFConfig}
-            >
-              ⚙ UDF Config
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onExport}
-              disabled={exportPreparing}
-            >
-              {exportPreparing ? "Preparing Excel…" : "↓ Export"}
-            </button>
+            <Allow adminOnly>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenUDFConfig}
+              >
+                ⚙ UDF Config
+              </button>
+            </Allow>
+            <Allow action="EXPORT" everyone>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onExport}
+                disabled={exportPreparing}
+              >
+                {exportPreparing ? "Preparing Excel…" : "↓ Export"}
+              </button>
+            </Allow>
           </>
         }
       />

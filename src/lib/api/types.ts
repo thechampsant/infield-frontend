@@ -68,6 +68,15 @@ export interface LoginDto {
 }
 
 /** Backend user info returned with login / auth flows */
+/** What a sub-admin's access profile allows. Sent by login/me for sub-admins only. */
+export interface SubAdminAccess {
+  profileName: string;
+  modules: Record<string, "VIEW" | "EDIT">;
+  actions: string[];
+  bulkUploaders: string[];
+  employeeScope: "ALL" | "DESIGNATIONS";
+}
+
 export interface BackendUser {
   _id?: string;
   id: string;
@@ -95,6 +104,7 @@ export interface BackendUser {
    * field users. Super Admin and Account Admin are treated as all areas.
    */
   adminAccess?: string[];
+  subAdminAccess?: SubAdminAccess;
   designation?: {
     id: string | null;
     name: string | null;

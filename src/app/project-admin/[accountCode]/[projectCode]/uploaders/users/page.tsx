@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatApiError } from "@/lib/api";
 import { designationService } from "@/lib/api/designation-service";
@@ -184,14 +185,16 @@ export default function UsersMasterPage() {
           <button type="button" className="btn btn-secondary" onClick={handleTemplate}>
             ↓ Template
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {uploading ? "Uploading..." : "↑ Bulk Upload"}
-          </button>
+          <Allow edit="uploaders" action="BULK_UPLOAD" uploader="users" everyone>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {uploading ? "Uploading..." : "↑ Bulk Upload"}
+            </button>
+          </Allow>
           <input
             ref={fileInputRef}
             type="file"
@@ -205,17 +208,21 @@ export default function UsersMasterPage() {
             kinds={["users"]}
             refreshToken={historyRefresh}
           />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleExport}
-            disabled={masterExport.preparing}
-          >
-            {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}>
-            + Add User
-          </button>
+          <Allow action="EXPORT" everyone>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleExport}
+              disabled={masterExport.preparing}
+            >
+              {masterExport.preparing ? "Preparing Excel…" : "↓ Export"}
+            </button>
+          </Allow>
+          <Allow edit="uploaders">
+            <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}>
+              + Add User
+            </button>
+          </Allow>
         </div>
       </div>
 

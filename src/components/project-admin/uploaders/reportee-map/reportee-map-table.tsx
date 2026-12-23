@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useState } from "react";
 import { CheckCircle, Link2, Link2Off, Users, XCircle } from "lucide-react";
 import { AssignReporteesModal } from "./assign-reportees-modal";
@@ -314,14 +315,16 @@ export function ReporteeMapTable({
                 </div>
 
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setAssignUser(row)}
-                    style={{ fontSize: 11, whiteSpace: "nowrap" }}
-                  >
-                    {hasMapped ? "Edit" : "Assign"}
-                  </button>
+                  <Allow edit="uploaders" everyone>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setAssignUser(row)}
+                      style={{ fontSize: 11, whiteSpace: "nowrap" }}
+                    >
+                      {hasMapped ? "Edit" : "Assign"}
+                    </button>
+                  </Allow>
                 </div>
               </div>
             );
