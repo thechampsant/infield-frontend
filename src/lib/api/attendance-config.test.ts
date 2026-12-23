@@ -4,6 +4,8 @@ import {
   docToForm,
   formToDto,
   normalizeTakeOver,
+  randomRepeatAlertSchedule,
+  repeatAlertsDontFitMessage,
   type AttendanceConfigDoc,
   type AttendanceConfigForm,
   type AttendanceTypeForm,
@@ -292,5 +294,44 @@ describe("Attendance additional-submission limit mapping", () => {
     for (const value of ["", "1.5"]) {
       expect(() => formToDto({ ...DEFAULT_CONFIG_FORM, regMaximumResubmissionAttempts: value })).toThrow();
     }
+  });
+});
+
+describe("random attendance repeat alerts", () => {
+  it("defaults to a single alert every 5 minutes for configs saved before the setting", () => {
+    const form = docToForm({ randomAttendance: { isEnabled: true, responseWindowMinutes: 15 } } as unknown as AttendanceConfigDoc);
+    expect(form.randomAttendanceRepeatAlertCount).toBe(1);
+    expect(form.randomAttendanceRepeatIntervalMinutes).toBe(5);
+  });
+
+  it("loads stored values and sends them back on save", () => {
+    const form = docToForm({
+      randomAttendance: { isEnabled: true, responseWindowMinutes: 15, repeatAlertCount: 3, repeatIntervalMinutes: 4 },
+    } as unknown as AttendanceConfigDoc);
+    expect(form.randomAttendanceRepeatAlertCount).toBe(3);
+    expect(form.randomAttendanceRepeatIntervalMinutes).toBe(4);
+    const dto = formToDto(form);
+    expect(dto.randomAttendance.repeatAlertCount).toBe(3);
+    expect(dto.randomAttendance.repeatIntervalMinutes).toBe(4);
+  });
+
+  it("lists the alert times that fit before the window closes", () => {
+    expect(randomRepeatAlertSchedule(3, 5, 15)).toEqual({ offsets: [0, 5, 10], maxThatFit: 3, fits: true });
+    expect(randomRepeatAlertSchedule(1, 5, 15)).toEqual({ offsets: [0], maxThatFit: 3, fits: true });
+  });
+
+  it("flags repeats that reach the end of the window, matching the backend rule", () => {
+    const schedule = randomRepeatAlertSchedule(4, 5, 15);
+    expect(schedule.fits).toBe(false);
+    expect(schedule.maxThatFit).toBe(3);
+    expect(randomRepeatAlertSchedule(3, 7, 15).fits).toBe(true); // 0, 7, 14
+    expect(randomRepeatAlertSchedule(3, 8, 15).fits).toBe(false); // 16 >= 15
+  });
+
+  it("explains how many alerts fit", () => {
+    expect(repeatAlertsDontFitMessage(3, 15, 5)).toBe(
+      "Only 3 alerts fit in a 15-minute window at 5-minute gaps. Lower the count or the gap, or increase the response window.",
+    );
+    expect(repeatAlertsDontFitMessage(1, 5, 10)).toContain("Only 1 alert fit");
   });
 });

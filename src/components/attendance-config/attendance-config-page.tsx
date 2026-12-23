@@ -21,6 +21,8 @@ import {
   REGULARIZATION_AUTO_ACTION_MAX_DAYS,
   attendanceConfigService,
   docToForm,
+  randomRepeatAlertSchedule,
+  repeatAlertsDontFitMessage,
   type AttendanceConfigDoc,
   type AttendanceConfigForm,
 } from "@/lib/api/attendance-config";
@@ -1032,6 +1034,33 @@ function validateConfig(form: AttendanceConfigForm): Record<string, string> {
     ) {
       errors.randomAttendanceResponseWindowMinutes =
         "Response window must be between 5 and 60 minutes.";
+    }
+
+    const repeatCount = form.randomAttendanceRepeatAlertCount;
+    const repeatInterval = form.randomAttendanceRepeatIntervalMinutes;
+    if (!Number.isInteger(repeatCount) || repeatCount < 1 || repeatCount > 10) {
+      errors.randomAttendanceRepeatAlertCount = "Enter a whole number from 1 to 10.";
+    }
+    if (!Number.isInteger(repeatInterval) || repeatInterval < 1 || repeatInterval > 60) {
+      errors.randomAttendanceRepeatIntervalMinutes = "Enter a whole number from 1 to 60.";
+    }
+    if (
+      !errors.randomAttendanceRepeatAlertCount &&
+      !errors.randomAttendanceRepeatIntervalMinutes &&
+      !errors.randomAttendanceResponseWindowMinutes
+    ) {
+      const schedule = randomRepeatAlertSchedule(
+        repeatCount,
+        repeatInterval,
+        form.randomAttendanceResponseWindowMinutes,
+      );
+      if (!schedule.fits) {
+        errors.randomAttendanceRepeatAlerts = repeatAlertsDontFitMessage(
+          schedule.maxThatFit,
+          form.randomAttendanceResponseWindowMinutes,
+          repeatInterval,
+        );
+      }
     }
 
     const missedReasonError = validateReasonOptions(
