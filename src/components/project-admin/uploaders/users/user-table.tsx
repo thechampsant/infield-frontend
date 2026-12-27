@@ -13,8 +13,10 @@ import { StatusPill } from "@/components/project-admin/shared/status-pill";
 import { ActionButtons } from "@/components/project-admin/shared/action-buttons";
 import { EditUserModal } from "./edit-user-modal";
 import { AuditHistoryModal } from "@/components/project-admin/shared/audit-history-modal";
+import { If2Toast, type ToastState } from "@/components/accounts/if2-toast";
 import {
   projectUsersService,
+  type DeactivationResult,
   type UserDeactivationImpact,
   type UserListStatus,
 } from "@/lib/api/project-users-service";
@@ -49,6 +51,7 @@ interface UserTableProps {
   onRefresh: () => void;
   onExport: () => void;
   exportPreparing?: boolean;
+  claimsHref?: string;
 }
 
 const GRID = "1.5fr 140px 140px 120px 80px 100px";
@@ -70,10 +73,12 @@ export function UserTable({
   onRefresh,
   onExport,
   exportPreparing,
+  claimsHref,
 }: UserTableProps) {
   const [editId, setEditId] = useState<string | null>(null);
   const [auditId, setAuditId] = useState<string | null>(null);
   const [reactivationError, setReactivationError] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const { user: viewer } = useAuth();
   const canCorrectExit = hasPermission(viewer, "user:update");
   // For a sub-admin, the button itself checks the access profile.
@@ -86,6 +91,7 @@ export function UserTable({
   } | null>(null);
   const [deactivateDialog, setDeactivateDialog] = useState<{
     userId: string;
+    userName: string;
     date: string;
     loading: boolean;
     impact: UserDeactivationImpact | null;
@@ -93,9 +99,9 @@ export function UserTable({
     error?: string;
   } | null>(null);
 
-  const openDeactivation = (userId: string, date: string) => {
+  const openDeactivation = (userId: string, userName: string, date: string) => {
     setReactivationError(null);
-    setDeactivateDialog({ userId, date, loading: true, impact: null });
+    setDeactivateDialog({ userId, userName, date, loading: true, impact: null });
     projectUsersService
       .getDeactivationImpact(userId)
       .then((impact) => setDeactivateDialog((prev) => prev?.userId === userId ? { ...prev, loading: false, impact } : prev))
@@ -105,11 +111,28 @@ export function UserTable({
 
   const submitDeactivation = async () => {
     if (!deactivateDialog || deactivateDialog.saving) return;
+    const { userId, userName, date } = deactivateDialog;
     setDeactivateDialog({ ...deactivateDialog, saving: true, error: undefined });
     const showError = (error: string) => setDeactivateDialog((prev) => prev && { ...prev, saving: false, error });
+    let result: DeactivationResult = { movedClaimsCount: 0, movedRequestsCount: 0 };
     try {
-      if (await deactivateProjectUser(deactivateDialog.userId, showError, deactivateDialog.date || undefined)) {
+      const ok = await deactivateProjectUser(
+        userId,
+        showError,
+        date || undefined,
+        (next) => {
+          result = next;
+        },
+      );
+      if (ok) {
         setDeactivateDialog(null);
+        const moved = result.movedClaimsCount;
+        setToast({
+          type: "success",
+          message: moved > 0
+            ? `${userName} deactivated · ${moved} ${moved === 1 ? "claim" : "claims"} moved on`
+            : `${userName} deactivated`,
+        });
         onRefresh();
       }
     } catch (error) {
@@ -241,7 +264,7 @@ export function UserTable({
             onAudit={() => setAuditId(u.backendId || u.id)}
             onRefresh={onRefresh}
             onBeforeDeactivate={async () => {
-              openDeactivation(u.backendId || u.id, u.doe);
+              openDeactivation(u.backendId || u.id, u.name, u.doe);
               return false;
             }}
             onReactivate={async () => {
@@ -288,11 +311,14 @@ export function UserTable({
       </div>
 
       <DeactivateUserModal
+        key={deactivateDialog?.userId ?? "deactivate-user-modal"}
         open={deactivateDialog !== null}
         loading={deactivateDialog?.loading ?? false}
+        userName={deactivateDialog?.userName}
         impact={deactivateDialog?.impact ?? null}
         dateOfExit={deactivateDialog?.date ?? ""}
         onDateOfExitChange={(date) => setDeactivateDialog((prev) => prev && { ...prev, date })}
+        claimsHref={claimsHref}
         submitting={deactivateDialog?.saving}
         error={deactivateDialog?.error}
         onCancel={() => { if (!deactivateDialog?.saving) setDeactivateDialog(null); }}
@@ -399,6 +425,8 @@ export function UserTable({
           entries={[]}
         />
       )}
+
+      {toast && <If2Toast toast={toast} onDismiss={() => setToast(null)} />}
     </>
   );
 }

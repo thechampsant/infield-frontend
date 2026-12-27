@@ -62,10 +62,17 @@ const PA_REASON_FILTERS: InboxPaRoutingTag[] = ["no_manager", "sla_escalated", "
 
 /** One badge per reason the row is with the PAs; the single routing reason otherwise. */
 function whyBadges(item: InboxItem): Array<{ label: string; bg: string; color: string }> {
-  if (item.routingReasons?.length) {
-    return item.routingReasons.map((tag) => WHY_TAG_STYLES[tag]);
+  const badges = item.routingReasons?.length
+    ? item.routingReasons.map((tag) => WHY_TAG_STYLES[tag])
+    : [WHY_STYLES[item.routingReason] ?? WHY_STYLES.with_pa];
+  const movedChip =
+    typeof item.moduleData?.movedChipLabel === "string"
+      ? item.moduleData.movedChipLabel.trim()
+      : "";
+  if (movedChip) {
+    return [...badges, { label: movedChip, bg: "#ffedd5", color: "#c2410c" }];
   }
-  return [WHY_STYLES[item.routingReason] ?? WHY_STYLES.with_pa];
+  return badges;
 }
 
 const GRID_COLUMNS = "32px 1.4fr 0.85fr 1.2fr 1fr 1.1fr 1.1fr 1fr";
@@ -997,6 +1004,23 @@ function DetailContent({ item }: { item: InboxItem }) {
             {item.submittedBy.employeeId ? `${item.submittedBy.employeeId} · ` : ""}
             {capitalize(item.module)} · {item.requestType}
           </div>
+          {typeof item.moduleData?.movedBanner === "string" && item.moduleData.movedBanner.trim() && (
+            <div
+              role="note"
+              style={{
+                marginTop: 8,
+                padding: "8px 10px",
+                borderRadius: 6,
+                background: "#fff7ed",
+                border: "1px solid #fed7aa",
+                color: "#9a3412",
+                fontSize: 12,
+                fontWeight: 500,
+              }}
+            >
+              {item.moduleData.movedBanner}
+            </div>
+          )}
           <div style={{ fontSize: 12, color: "#334155", marginTop: 6 }}>
             Pending manager:{" "}
             <span style={{ fontWeight: 500, color: "#0f172a" }}>

@@ -1,24 +1,27 @@
 import { ApiError } from "@/lib/api/api-client";
-import { projectUsersService } from "@/lib/api/project-users-service";
+import { projectUsersService, type DeactivationResult } from "@/lib/api/project-users-service";
 
-/** Backend codes for a deactivation the server refused because of pending requests. */
+/** Backend codes for a deactivation the server refused because of pending requests or open claims. */
 export const DEACTIVATION_BLOCKED_CODES = new Set([
+  "USER_HAS_OPEN_CLAIMS",
   "USER_HAS_PENDING_REQUESTS",
   "NO_PROJECT_ADMIN_FOR_REROUTE",
   "INACTIVE_APPROVER_REROUTE_FAILED",
 ]);
 
 /**
- * Deactivate a user. Return false when the server refused because of pending requests;
+ * Deactivate a user. Return false when the server refused because of pending requests/claims;
  * its message (which lists the request types and managers) goes to onBlocked.
  */
 export async function deactivateProjectUser(
   userId: string,
   onBlocked: (message: string) => void,
   dateOfExit?: string,
+  onSuccess?: (result: DeactivationResult) => void,
 ): Promise<boolean> {
   try {
-    await projectUsersService.delete(userId, dateOfExit);
+    const result = await projectUsersService.delete(userId, dateOfExit);
+    onSuccess?.(result ?? { movedClaimsCount: 0, movedRequestsCount: 0 });
     return true;
   } catch (error) {
     const code = error instanceof ApiError
