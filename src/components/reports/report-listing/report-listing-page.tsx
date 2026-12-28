@@ -1,6 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useClaimTrackingAccess } from "@/lib/reports/use-claim-tracking-access";
+import { CLAIM_REPORT_KINDS, ORIENT_CLAIM_REPORTS, publishedClaimReportKind } from "@/lib/api/orient-claim-tracking-service";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BarChart3,
@@ -291,7 +294,13 @@ export function ReportListingPage({
     };
   }, [projectId]);
 
+  const showClaimReports = useClaimTrackingAccess(projectId, user);
   const visibleReports = reports.filter((r) => isReportVisibleToUser(r, user));
+  const additionalClaimReports = showClaimReports && activeTab === "all"
+    ? CLAIM_REPORT_KINDS.filter((kind) => !visibleReports.some(
+        (report) => publishedClaimReportKind(report._id || report.id) === kind,
+      ))
+    : [];
 
   const favoriteReports = visibleReports.filter((r) =>
     isReportFavoriteForUser(r, user),
@@ -473,6 +482,20 @@ export function ReportListingPage({
       )}
 
       {/* Content */}
+      {additionalClaimReports.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {additionalClaimReports.map((kind) => (
+            <Link
+              key={kind}
+              href={`${baseUrl}/${kind}`}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#dde6f0] bg-white px-3 py-2 text-sm font-semibold text-[#1e5fa8] hover:border-[#1e5fa8] hover:bg-[#f0f6ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5fa8]"
+            >
+              <FileText aria-hidden="true" className="h-4 w-4" />
+              {ORIENT_CLAIM_REPORTS[kind].title}
+            </Link>
+          ))}
+        </div>
+      )}
       {loading ? (
         <div className="flex items-center justify-center rounded-xl border border-[#dde6f0] bg-white py-12">
           <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-[#1e5fa8]" />
@@ -481,7 +504,7 @@ export function ReportListingPage({
         <div className="rounded-xl border border-[#ffd5d3] bg-[#fff0ef] py-12 text-center">
           <p className="text-red-600">{error}</p>
         </div>
-      ) : filteredReports.length === 0 ? (
+      ) : filteredReports.length === 0 && !additionalClaimReports.length ? (
         <div className="rounded-xl border border-dashed border-[#c8d8eb] bg-white py-12 text-center">
           <BarChart3 className="mx-auto mb-3 h-8 w-8 text-[#7a95b5]" />
           <p className="text-sm text-[#3a5272]">
@@ -496,14 +519,20 @@ export function ReportListingPage({
         <div className="grid gap-3.5">
           {filteredReports.map((report) => {
             const reportId = report._id || report.id || "";
+            const kind = showClaimReports ? publishedClaimReportKind(reportId) : undefined;
+            const entry = kind ? {
+              ...report,
+              reportName: ORIENT_CLAIM_REPORTS[kind].title,
+              description: ORIENT_CLAIM_REPORTS[kind].description,
+            } : report;
             return (
               <ReportCard
                 key={reportId}
-                report={report}
+                report={entry}
                 isFavorite={isReportFavoriteForUser(report, user)}
                 canManage={canManage}
                 onFavoriteToggle={handleFavoriteToggle}
-                onClick={handleReportClick}
+                onClick={kind ? () => router.push(`${baseUrl}/${kind}`) : handleReportClick}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
                 onClone={canClone ? handleClone : undefined}

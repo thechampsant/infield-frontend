@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
+import { ORIENT_CLAIM_REPORTS } from "@/lib/api/orient-claim-tracking-service";
 import { reportConfigService } from "@/lib/api/report-config-service";
 import { useOptionalAuth } from "@/lib/auth/auth-context";
 import { canManageReports } from "@/lib/auth/permissions";
@@ -107,10 +108,13 @@ export function ReportsShell({
     ? pathname.slice(`${baseUrl}/`.length).split("/").filter(Boolean)
     : [];
   const isNewRoute = reportTail[0] === "new";
+  const claimReport = reportTail[0] === "claims" || reportTail[0] === "visit-claims"
+    ? ORIENT_CLAIM_REPORTS[reportTail[0]]
+    : null;
   const activeReportId =
-    reportTail[0] && reportTail[0] !== "new" ? reportTail[0] : null;
+    !claimReport && reportTail[0] && reportTail[0] !== "new" ? reportTail[0] : null;
   const isEditRoute = Boolean(activeReportId && reportTail[1] === "edit");
-  const isViewRoute = Boolean(activeReportId && !isEditRoute);
+  const isViewRoute = Boolean(claimReport || (activeReportId && !isEditRoute));
 
   useEffect(() => {
     if (!projectId) return;
@@ -171,12 +175,12 @@ export function ReportsShell({
     };
   }, [activeReportId, isEditRoute]);
 
-  const activeReportTitle =
+  const activeReportTitle = claimReport?.title ?? (
     activeReportId && resolvedReport?.id === activeReportId
       ? resolvedReport.title
       : activeReportId
         ? getCachedReportTitle(activeReportId)
-        : undefined;
+        : undefined);
 
   const activeTab = isNewRoute
     ? "new"

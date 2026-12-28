@@ -70,6 +70,8 @@ export interface ClaimTypeDefinition {
 }
 
 interface SharedApproval extends Escalation {
+  payoutTrackingEnabled?: boolean;
+  payoutFinanceDesignationId?: string | null;
   approvalWorkflow?: ClaimApprovalWorkflow;
 }
 
@@ -369,6 +371,8 @@ function normalizeClaimsConfig(
     designationId: stringValue(raw.designationId) || fallback.designationId,
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
     ...readSettings(raw),
+    payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
+    payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
     claimTypes: claimTypesRaw.map((item) =>
@@ -407,6 +411,8 @@ function normalizeClaimsTemplate(
     applicableDesignations,
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
     ...readSettings(raw),
+    payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
+    payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
     claimTypes: claimTypesRaw.map((item) =>
@@ -477,6 +483,8 @@ function ensureMockConfig(input: SaveClaimsConfigInput): ClaimsConfigDocument {
     designationId: input.designationId,
     isModuleEnabled: Boolean(input.isModuleEnabled),
     ...readSettings({...input}),
+    payoutTrackingEnabled: input.payoutTrackingEnabled,
+    payoutFinanceDesignationId: input.payoutFinanceDesignationId,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
     claimTypes: existing?.claimTypes ?? [],
@@ -503,6 +511,8 @@ function ensureMockTemplate(input: SharedApproval & {
     applicableDesignations: input.applicableDesignations,
     isModuleEnabled: Boolean(input.isModuleEnabled),
     ...readSettings({...input}),
+    payoutTrackingEnabled: input.payoutTrackingEnabled,
+    payoutFinanceDesignationId: input.payoutFinanceDesignationId,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
     claimTypes: [],
