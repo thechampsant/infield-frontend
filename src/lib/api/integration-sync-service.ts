@@ -6,11 +6,20 @@ import { apiClient } from "./api-client";
 const BASE = "/api/v1/integration-sync";
 
 export type SyncRunStatus =
+  | "queued"
   | "running"
   | "completed"
   | "partial_failed"
   | "failed"
   | "abandoned";
+
+/**
+ * A run that has not finished yet. "queued" is a manual run of a worker job: the API records it
+ * and the worker picks it up within seconds, so the page must keep polling it like a running one.
+ */
+export function isActiveRunStatus(status: string | null | undefined): boolean {
+  return status === "queued" || status === "running";
+}
 
 export interface SyncJob {
   projectId: string;
@@ -67,7 +76,7 @@ export interface SyncRunDetail extends SyncRun {
 
 export interface StartSyncRunResponse {
   runId: string;
-  status: "running";
+  status: "queued" | "running";
   targetDate: string;
 }
 
