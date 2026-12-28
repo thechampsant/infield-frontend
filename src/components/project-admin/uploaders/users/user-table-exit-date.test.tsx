@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ActionButtons } from "@/components/project-admin/shared/action-buttons";
 import { DataTable } from "@/components/project-admin/shared/data-table";
+import { ApiError } from "@/lib/api/api-client";
 import { projectUsersService } from "@/lib/api/project-users-service";
 import type { ProjectUser } from "@/types/project-admin";
 import { DeactivateUserModal } from "./deactivate-user-modal";
@@ -34,6 +35,7 @@ type Element = ReactElement<{
   onBeforeDeactivate?: () => Promise<boolean>;
   onDateOfExitChange?: (date: string) => void;
   onConfirm?: () => void;
+  impact?: Parameters<typeof DeactivateUserModal>[0]["impact"];
   onClick?: () => void;
   onChange?: (event: { target: { value: string } }) => void;
 }>;
@@ -98,5 +100,24 @@ describe("User Master Date of Leaving", () => {
     render(project, inactive).find((node) => node.type === "button" && node.props.children === "Save")!.props.onClick?.();
     expect(projectUsersService.correctDateOfLeaving).toHaveBeenCalledWith("employee-id", "2026-12-17");
     expect(projectUsersService.delete).not.toHaveBeenCalled();
+  });
+
+  it("shows the blocked claims dialog if a claim opens after the preview", async () => {
+    const project = "7123456789abcdef01234567";
+    const claim = { id: "claim-id", claimNumber: "CLM-24031", claimType: "Boarding", amount: 400, statusLabel: "Pending L2" };
+    vi.mocked(projectUsersService.delete).mockRejectedValueOnce(new ApiError(
+      409, "USER_HAS_OPEN_CLAIMS", undefined, "1 claim is still open.",
+      { code: "USER_HAS_OPEN_CLAIMS", blockingClaims: [claim], validatedClaimsCount: 1 },
+    ));
+
+    await render(project).find((node) => node.type === ActionButtons)!.props.onBeforeDeactivate?.();
+    render(project).find((node) => node.type === DeactivateUserModal)!.props.onConfirm?.();
+
+    await vi.waitFor(() => {
+      const dialog = render(project).find((node) => node.type === DeactivateUserModal);
+      expect(dialog?.props.impact).toMatchObject({
+        canDeactivate: false, blockingClaims: [claim], validatedClaimsCount: 1,
+      });
+    });
   });
 });

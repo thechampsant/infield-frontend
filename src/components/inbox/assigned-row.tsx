@@ -1,6 +1,6 @@
 "use client";
 
-import { managerDeadline, movementLabel } from "@/lib/inbox-claim-display";
+import { claimDeactivationNotice, managerDeadline, movementLabel } from "@/lib/inbox-claim-display";
 
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
@@ -74,6 +74,7 @@ export function AssignedRow({
   const showReject = pending && canReject(item, now);
   const closed = pending && isApprovalWindowClosed(item, now);
   const deadline = managerDeadline(details ?? item);
+  const deactivationNotice = claimDeactivationNotice(item);
   const cutoff = item.monthlyApprovalCutoffAt ? `${formatApprovalCutoff(item.monthlyApprovalCutoffAt)} IST` : undefined;
   const fields = inboxSubmissionFields(meta.fields ?? [], item.moduleData);
   const detailsFields = cutoff ? [...fields, { label: "Approval cutoff", value: cutoff }] : fields;
@@ -114,6 +115,11 @@ export function AssignedRow({
           <span className={`ibx-status ${statusClass(item.currentStatus)}`}>
             {movementLabel(item, details?.approvalHistory) ?? statusLabel(item.currentStatus)}
           </span>
+          {deactivationNotice?.chip && (
+            <span className="mt-1 block w-fit rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+              {deactivationNotice.chip}
+            </span>
+          )}
           {deadline && <div className="ibx-age mt-1">Due {deadline}</div>}
           {cutoff && <div className="ibx-age mt-1">Cutoff {cutoff}</div>}
           {closed && <div className="ibx-age mt-1" role="status">Approval window closed</div>}
@@ -155,6 +161,11 @@ export function AssignedRow({
       {expanded && (
         <tr className="inbox-detail-row">
           <td colSpan={ASSIGNED_COLSPAN}>
+            {deactivationNotice?.message && (
+              <p role="note" className="mx-4 my-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {deactivationNotice.message}
+              </p>
+            )}
             {loading && !details ? (
               <div className="ibx-detail-loading">
                 <span className="if2-spinner sm" />

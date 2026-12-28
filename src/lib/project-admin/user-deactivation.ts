@@ -1,11 +1,12 @@
 import { ApiError } from "@/lib/api/api-client";
-import { projectUsersService, type DeactivationResult } from "@/lib/api/project-users-service";
+import { projectUsersService, type DeactivationResult, type UserDeactivationImpact } from "@/lib/api/project-users-service";
 
 /** Backend codes for a deactivation the server refused because of pending requests or open claims. */
 export const DEACTIVATION_BLOCKED_CODES = new Set([
   "USER_HAS_OPEN_CLAIMS",
   "USER_HAS_PENDING_REQUESTS",
   "NO_PROJECT_ADMIN_FOR_REROUTE",
+  "NO_CLAIM_REROUTE_DESTINATION",
   "INACTIVE_APPROVER_REROUTE_FAILED",
 ]);
 
@@ -15,7 +16,7 @@ export const DEACTIVATION_BLOCKED_CODES = new Set([
  */
 export async function deactivateProjectUser(
   userId: string,
-  onBlocked: (message: string) => void,
+  onBlocked: (message: string, impact?: UserDeactivationImpact) => void,
   dateOfExit?: string,
   onSuccess?: (result: DeactivationResult) => void,
 ): Promise<boolean> {
@@ -28,7 +29,20 @@ export async function deactivateProjectUser(
       ? String(error.details?.code ?? error.errorCode ?? "")
       : "";
     if (error instanceof ApiError && error.status === 409 && DEACTIVATION_BLOCKED_CODES.has(code)) {
-      onBlocked(error.message);
+      if (code === "USER_HAS_OPEN_CLAIMS" && Array.isArray(error.details?.blockingClaims)) {
+        onBlocked(error.message, {
+          canDeactivate: false,
+          code,
+          message: error.message,
+          approvalPendingTotal: 0,
+          blockingClaims: error.details.blockingClaims,
+          validatedClaimsCount: typeof error.details.validatedClaimsCount === "number"
+            ? error.details.validatedClaimsCount
+            : undefined,
+        });
+      } else {
+        onBlocked(error.message);
+      }
       return false;
     }
     throw error;

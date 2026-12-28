@@ -113,7 +113,12 @@ export function UserTable({
     if (!deactivateDialog || deactivateDialog.saving) return;
     const { userId, userName, date } = deactivateDialog;
     setDeactivateDialog({ ...deactivateDialog, saving: true, error: undefined });
-    const showError = (error: string) => setDeactivateDialog((prev) => prev && { ...prev, saving: false, error });
+    const showError = (error: string, impact?: UserDeactivationImpact) => setDeactivateDialog((prev) => {
+      if (prev?.userId !== userId) return prev;
+      return impact
+        ? { ...prev, saving: false, impact, error: undefined }
+        : { ...prev, saving: false, error };
+    });
     let result: DeactivationResult = { movedClaimsCount: 0, movedRequestsCount: 0 };
     try {
       const ok = await deactivateProjectUser(
