@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/api-client";
 import { formatApiError } from "@/lib/api";
 import {
   integrationSyncService,
+  isActiveRunStatus,
   type SyncBatch,
   type SyncJob,
   type SyncRun,
@@ -83,7 +84,7 @@ function statusLabel(status: string) {
 }
 
 function statusStyle(status: string) {
-  if (status === "running") return { background: "var(--amber-light)", color: "var(--amber-dark)" };
+  if (isActiveRunStatus(status)) return { background: "var(--amber-light)", color: "var(--amber-dark)" };
   if (status === "completed" || status === "available") return { background: "var(--teal-light)", color: "var(--teal-dark)" };
   return { background: "var(--red-light)", color: "var(--red)" };
 }
@@ -143,7 +144,7 @@ export function SyncJobsPage() {
       setActiveRunIdByJob((previous) => {
         const next = { ...previous };
         latestPages.flatMap((page) => page.data).forEach((run) => {
-          if (run.status === "running") next[run.jobKey] = run.runId;
+          if (isActiveRunStatus(run.status)) next[run.jobKey] = run.runId;
         });
         return next;
       });
@@ -167,7 +168,7 @@ export function SyncJobsPage() {
     try {
       const detail = await integrationSyncService.getRun(runId, projectId);
       setDetails((previous) => ({ ...previous, [runId]: detail }));
-      if (detail.status !== "running") {
+      if (!isActiveRunStatus(detail.status)) {
         setActiveRunIdByJob((previous) => {
           const next = { ...previous };
           if (next[detail.jobKey] === runId) delete next[detail.jobKey];
@@ -183,7 +184,7 @@ export function SyncJobsPage() {
 
   const runningIds = useMemo(
     () => Array.from(new Set([
-      ...Object.values(latestRuns).filter((run) => run.status === "running").map((run) => run.runId),
+      ...Object.values(latestRuns).filter((run) => isActiveRunStatus(run.status)).map((run) => run.runId),
       ...Object.values(activeRunIdByJob),
     ])),
     [latestRuns, activeRunIdByJob],
@@ -219,7 +220,7 @@ export function SyncJobsPage() {
       setHistoryPage(1);
       setHistoryJob(job);
       setExpandedRunId(response.runId);
-      setToast({ type: "success", message: "Sync run started." });
+      setToast({ type: "success", message: response.status === "queued" ? "Sync run queued. It starts on the worker shortly." : "Sync run started." });
       await load();
       await loadDetail(response.runId);
     } catch (err) {
@@ -256,8 +257,9 @@ export function SyncJobsPage() {
       {jobs.length === 0 ? <div className="pa-loading">No sync jobs are available for this project.</div> : jobs.map((job) => {
         const forcedRunId = activeRunIdByJob[job.jobKey];
         const latest = latestRuns[job.jobKey] ?? (forcedRunId ? details[forcedRunId] : undefined);
-        const isRunning = latest?.status === "running" || Boolean(forcedRunId);
-        const status = isRunning ? "running" : (latest?.status ?? "available");
+        const isRunning = isActiveRunStatus(latest?.status) || Boolean(forcedRunId);
+        const isQueued = latest?.status === "queued";
+        const status = isRunning ? (isQueued ? "queued" : "running") : (latest?.status ?? "available");
         const display = displayFor(job, latest);
         const detail = latest ? details[latest.runId] : undefined;
         const completion = latest?.total ? Math.min(100, Math.round((latest.completed / latest.total) * 100)) : 0;
@@ -269,7 +271,7 @@ export function SyncJobsPage() {
           <div className="sync-job-card__meta">
             <Info label="Schedule" value={`${schedule(job)}${job.timezone ? ` · ${job.timezone}` : ""}`} /><Info label="Last run" value={formatDateTime(latest?.startedAt)} /><Info label="Last result" value={latest ? statusLabel(latest.status) : "No runs yet"} />
           </div>
-          {latest && <div className={`sync-job-card__progress${isRunning ? " sync-job-card__progress--active" : ""}`}><div className="sync-job-card__progress-heading"><strong>{isRunning ? "Live progress" : "Latest run"}</strong><span>{latest.completed}/{latest.total} completed</span></div><div className="sync-job-card__progress-track"><span style={{ width: `${completion}%` }} /></div><div className="sync-job-card__counts"><span><b>{latest.total}</b>Total</span><span><b>{latest.completed}</b>Completed</span><span><b>{latest.succeeded}</b>Succeeded</span><span><b>{latest.failed}</b>Failed</span></div>{isRunning && detail && <div className="sync-job-card__updating">Run details are updating automatically.</div>}</div>}
+          {latest && <div className={`sync-job-card__progress${isRunning ? " sync-job-card__progress--active" : ""}`}><div className="sync-job-card__progress-heading"><strong>{isQueued ? "Waiting for the worker" : isRunning ? "Live progress" : "Latest run"}</strong><span>{latest.completed}/{latest.total} completed</span></div><div className="sync-job-card__progress-track"><span style={{ width: `${completion}%` }} /></div><div className="sync-job-card__counts"><span><b>{latest.total}</b>Total</span><span><b>{latest.completed}</b>Completed</span><span><b>{latest.succeeded}</b>Succeeded</span><span><b>{latest.failed}</b>Failed</span></div>{isRunning && detail && <div className="sync-job-card__updating">Run details are updating automatically.</div>}</div>}
         </article>;
       })}
 
