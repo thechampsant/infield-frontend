@@ -218,10 +218,27 @@ export interface MissedRandomAttendanceRegularizationDto {
   reasonOptions?: RegularizationReasonOptionDto[];
 }
 
+/** When the alert goes out. Missing on a saved config means FIXED_WINDOW. */
+export type RandomAttendanceTiming = "FIXED_WINDOW" | "AFTER_CHECK_IN";
+/** Who gets the alert. Missing on a saved config means ALL. */
+export type RandomAttendanceAudience = "ALL" | "SELECTED";
+
+export interface RandomAttendanceEmployeeCheck {
+  employeeCode: string;
+  name: string | null;
+  designation: string | null;
+  status: "OK" | "NOT_FOUND" | "INACTIVE" | "NOT_IN_CONFIG";
+}
+
 export interface RandomAttendanceConfigDto {
   isEnabled: boolean;
   fromTime: string | null;
   tillTime: string | null;
+  /** Timing and audience are left out while random attendance is off, so the server keeps what is saved. */
+  timing?: RandomAttendanceTiming;
+  hoursAfterCheckIn?: number;
+  audience?: RandomAttendanceAudience;
+  employeeCodes?: string[];
   maxNotificationsPerDay: number;
   responseWindowMinutes: number;
   /** Times the same check is pushed while unanswered, the first included. 1 = no repeats. */
@@ -364,6 +381,13 @@ export interface AttendanceConfigForm {
   randomAttendanceEnabled: boolean;
   randomAttendanceFromTime: string;
   randomAttendanceTillTime: string;
+  randomAttendanceTiming: RandomAttendanceTiming;
+  randomAttendanceHoursAfterCheckIn: number;
+  randomAttendanceAudience: RandomAttendanceAudience;
+  /** As typed: one code per line or separated by commas. */
+  randomAttendanceEmployeeCodes: string;
+  /** Codes on the saved config. They may stay even if the employee has since left. */
+  randomAttendanceSavedEmployeeCodes: string[];
   randomAttendanceMaxNotificationsPerDay: number;
   randomAttendanceResponseWindowMinutes: number;
   randomAttendanceRepeatAlertCount: number;
@@ -524,6 +548,11 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   randomAttendanceEnabled: false,
   randomAttendanceFromTime: "10:00",
   randomAttendanceTillTime: "18:00",
+  randomAttendanceTiming: "FIXED_WINDOW",
+  randomAttendanceHoursAfterCheckIn: 4,
+  randomAttendanceAudience: "ALL",
+  randomAttendanceEmployeeCodes: "",
+  randomAttendanceSavedEmployeeCodes: [],
   randomAttendanceMaxNotificationsPerDay: 1,
   randomAttendanceResponseWindowMinutes: 15,
   randomAttendanceRepeatAlertCount: 1,
@@ -763,6 +792,15 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
       doc.randomAttendance?.fromTime ?? DEFAULT_CONFIG_FORM.randomAttendanceFromTime,
     randomAttendanceTillTime:
       doc.randomAttendance?.tillTime ?? DEFAULT_CONFIG_FORM.randomAttendanceTillTime,
+    randomAttendanceTiming:
+      doc.randomAttendance?.timing ?? DEFAULT_CONFIG_FORM.randomAttendanceTiming,
+    randomAttendanceHoursAfterCheckIn:
+      doc.randomAttendance?.hoursAfterCheckIn ??
+      DEFAULT_CONFIG_FORM.randomAttendanceHoursAfterCheckIn,
+    randomAttendanceAudience:
+      doc.randomAttendance?.audience ?? DEFAULT_CONFIG_FORM.randomAttendanceAudience,
+    randomAttendanceEmployeeCodes: (doc.randomAttendance?.employeeCodes ?? []).join("\n"),
+    randomAttendanceSavedEmployeeCodes: doc.randomAttendance?.employeeCodes ?? [],
     randomAttendanceMaxNotificationsPerDay:
       doc.randomAttendance?.maxNotificationsPerDay ??
       DEFAULT_CONFIG_FORM.randomAttendanceMaxNotificationsPerDay,
@@ -981,9 +1019,19 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
     },
     randomAttendance: {
       isEnabled: form.randomAttendanceEnabled,
-      fromTime: form.randomAttendanceEnabled ? form.randomAttendanceFromTime : null,
-      tillTime: form.randomAttendanceEnabled ? form.randomAttendanceTillTime : null,
-      maxNotificationsPerDay: form.randomAttendanceMaxNotificationsPerDay,
+      fromTime: form.randomAttendanceEnabled ? form.randomAttendanceFromTime || null : null,
+      tillTime: form.randomAttendanceEnabled ? form.randomAttendanceTillTime || null : null,
+      ...(form.randomAttendanceEnabled && {
+        timing: form.randomAttendanceTiming,
+        ...(form.randomAttendanceTiming === "AFTER_CHECK_IN" && {
+          hoursAfterCheckIn: form.randomAttendanceHoursAfterCheckIn,
+        }),
+        audience: form.randomAttendanceAudience,
+        ...(form.randomAttendanceAudience === "SELECTED" && {
+          employeeCodes: parseEmployeeCodes(form.randomAttendanceEmployeeCodes),
+        }),
+      }),
+      maxNotificationsPerDay: randomAlertsPerDay(form),
       responseWindowMinutes: form.randomAttendanceResponseWindowMinutes,
       repeatAlertCount: form.randomAttendanceRepeatAlertCount,
       repeatIntervalMinutes: form.randomAttendanceRepeatIntervalMinutes,
@@ -1040,7 +1088,70 @@ export function repeatAlertsDontFitMessage(
   return `Only ${maxThatFit} alert${maxThatFit === 1 ? "" : "s"} fit in a ${windowMinutes}-minute window at ${intervalMinutes}-minute gaps. Lower the count or the gap, or increase the response window.`;
 }
 
+export const RANDOM_ATTENDANCE_MAX_HOURS_AFTER_CHECK_IN = 12;
+
+/** Codes in the order typed, without repeats. Codes match ignoring case. */
+export function parseEmployeeCodes(text: string): string[] {
+  const byKey = new Map<string, string>();
+  for (const part of text.split(/[\n\r\t,;]+/)) {
+    const code = part.trim();
+    if (code && !byKey.has(code.toLowerCase())) byKey.set(code.toLowerCase(), code);
+  }
+  return [...byKey.values()];
+}
+
+/** A code that stops the save: it would never get an alert and is not already on the saved config. */
+export function isBlockedEmployeeCode(row: RandomAttendanceEmployeeCheck, savedCodes: string[]): boolean {
+  return row.status !== "OK" &&
+    !savedCodes.some((code) => code.toLowerCase() === row.employeeCode.toLowerCase());
+}
+
+/** After check-in there is one alert a day; the daily maximum applies to fixed times only. */
+export function randomAlertsPerDay(
+  form: Pick<AttendanceConfigForm, "randomAttendanceTiming" | "randomAttendanceMaxNotificationsPerDay">,
+): number {
+  return form.randomAttendanceTiming === "AFTER_CHECK_IN" ? 1 : form.randomAttendanceMaxNotificationsPerDay;
+}
+
+export function isValidHoursAfterCheckIn(hours: number): boolean {
+  return Number.isInteger(hours) && hours >= 1 && hours <= RANDOM_ATTENDANCE_MAX_HOURS_AFTER_CHECK_IN;
+}
+
+/** Alert and respond-by times for a check-in at `checkInTime` (HH:mm), or null if any value is invalid. */
+export function randomAlertExample(
+  checkInTime: string,
+  hours: number,
+  windowMinutes: number,
+): { alertAt: string; respondBy: string } | null {
+  const match = /^(\d{2}):(\d{2})/.exec(checkInTime);
+  if (!match || !isValidHoursAfterCheckIn(hours) || !(windowMinutes >= 5 && windowMinutes <= 60)) return null;
+  const format = (total: number) => {
+    const minutes = total % 1440;
+    const hour = Math.floor(minutes / 60);
+    const label = `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+    return total >= 1440 ? `${label} next day` : label;
+  };
+  const alert = Number(match[1]) * 60 + Number(match[2]) + hours * 60;
+  return { alertAt: format(alert), respondBy: format(alert + windowMinutes) };
+}
+
 export const attendanceConfigService = {
+  /** Who each employee code belongs to and whether they would get the random attendance alert. */
+  async checkRandomAttendanceEmployees(
+    projectId: string,
+    employeeCodes: string[],
+    designationIds: string[],
+  ): Promise<RandomAttendanceEmployeeCheck[]> {
+    if (USE_MOCK_API) {
+      await delay(150);
+      return employeeCodes.map((employeeCode) => ({ employeeCode, name: null, designation: null, status: "OK" }));
+    }
+    return apiClient.post<RandomAttendanceEmployeeCheck[]>(
+      `${BASE}/project/${projectId}/random-attendance/check-employees`,
+      { employeeCodes, designationIds },
+    );
+  },
+
   approvalWindowPath(projectId: string, configId?: string): string {
     return configId ? `${BASE}/${configId}/approval-window` : `${BASE}/project/${projectId}/approval-window`;
   },
