@@ -1014,6 +1014,14 @@ function validateConfig(form: AttendanceConfigForm): Record<string, string> {
     }
   }
 
+  if (
+    form.imageRecognitionEnabled &&
+    form.groomingResultEnabled &&
+    form.groomingChecks.length === 0
+  ) {
+    errors.groomingChecks = "Select at least one check, or turn off the Pass/Fail result.";
+  }
+
   const weekOffMaxError = weekOffLimitError(form);
   if (weekOffMaxError) errors.weekOffMax = weekOffMaxError;
 

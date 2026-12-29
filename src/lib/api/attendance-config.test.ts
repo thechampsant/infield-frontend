@@ -395,3 +395,27 @@ describe("week-off rules (INF2-3196)", () => {
     expect(weeklyOffNeedsBypass({ ...DEFAULT_CONFIG_FORM, types: [] })).toBe(false);
   });
 });
+
+/** INF2-3203 — grooming checks chosen per project. */
+describe("grooming checks mapping", () => {
+  const doc = (complianceChecks?: string[]) =>
+    ({ _id: "c1", attendanceTypes: [], imageRecognition: { isEnabled: true, complianceChecks } }) as unknown as AttendanceConfigDoc;
+
+  it("round-trips the saved checks", () => {
+    const form = docToForm(doc(["hair", "logo", "beard", "shoes"]));
+    expect(form.groomingResultEnabled).toBe(true);
+    expect(formToDto(form).imageRecognition).toEqual({
+      isEnabled: true,
+      complianceChecks: ["hair", "logo", "beard", "shoes"],
+    });
+  });
+
+  it("stays off when nothing is saved, and suggests every check except the logo", () => {
+    for (const saved of [undefined, []]) {
+      const form = docToForm(doc(saved));
+      expect(form.groomingResultEnabled).toBe(false);
+      expect(form.groomingChecks).toEqual(["hair", "beard", "shoes"]);
+      expect(formToDto(form).imageRecognition.complianceChecks).toEqual([]);
+    }
+  });
+});
