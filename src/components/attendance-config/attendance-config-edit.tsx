@@ -12,6 +12,8 @@ import type {
   RegularizationAutoAction,
   RegularizationReasonOptionForm,
   ShiftAssignmentMode,
+  WeekDay,
+  WeekOffLimitPeriod,
 } from "@/lib/api/attendance-config";
 import {
   DEFAULT_MISSED_RANDOM_ATTENDANCE_REASON_OPTIONS,
@@ -22,6 +24,8 @@ import {
   attendanceConfigService,
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
+  WEEK_DAYS,
+  weekOffLimitError,
 } from "@/lib/api/attendance-config";
 import { designationService, type Designation } from "@/lib/api/designation-service";
 import { ResubmissionAttemptsField } from "@/components/approval/resubmission-attempts-field";
@@ -991,18 +995,13 @@ export function AttendanceConfigEdit({
 
       <Section
         id="weekoff"
-        title="Auto week-off"
-        description="From User Master data"
+        title="Weekoff Rules"
+        description="Week, automatic week-off, limits and approval"
         open={openSections.weekoff}
         onToggle={() => toggleSection("weekoff")}
       >
         <div className="section-inner">
-          <SettingRow
-            label="Auto week-off"
-            hint="Per user from User Master week-off field"
-            checked={form.autoWeekOffEnabled}
-            onChange={(v) => onChange("autoWeekOffEnabled", v)}
-          />
+          <WeekOffRulesSettings form={form} onChange={onChange} />
         </div>
       </Section>
 
@@ -2219,6 +2218,121 @@ function RepeatAlertSettings({
           {" "}Up to {perDay} pushes per day per employee.
         </div>
       )}
+    </>
+  );
+}
+
+const WEEKLY_OFF_TYPE = "Weekly Off";
+
+function WeekOffRulesSettings({ form, onChange }: { form: AttendanceConfigForm; onChange: ChangeFn }) {
+  const startIndex = WEEK_DAYS.indexOf(form.weekStartDay);
+  const week = WEEK_DAYS.map((_, i) => WEEK_DAYS[(startIndex + i) % 7]);
+  const lastDay = week[6];
+  const typeIndex = form.types.findIndex((t) => t.name.trim() === WEEKLY_OFF_TYPE);
+  const weeklyOff = form.types[typeIndex];
+  const approvalRequired = Boolean(weeklyOff?.active && weeklyOff.approvalRequired);
+
+  return (
+    <>
+      <div className="form-row-2">
+        <div className="form-group">
+          <label className="form-label" htmlFor="week-start-day">Week starts on</label>
+          <select
+            id="week-start-day"
+            className="form-input"
+            value={form.weekStartDay}
+            onChange={(e) => onChange("weekStartDay", e.target.value as WeekDay)}
+          >
+            {WEEK_DAYS.map((day) => (
+              <option key={day} value={day}>{day}</option>
+            ))}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="week-end-day">Week ends on</label>
+          <input id="week-end-day" className="form-input" value={lastDay} disabled readOnly />
+        </div>
+      </div>
+
+      <SettingRow
+        label="Apply week-off automatically on the last day"
+        hint={`If an employee takes no week-off that week, ${lastDay} is marked as week-off and they can't check in that day.`}
+        checked={form.weekOffAutoApplyEnabled}
+        onChange={(v) => onChange("weekOffAutoApplyEnabled", v)}
+      />
+      {form.weekOffAutoApplyEnabled && (
+        <ol className="weekoff-week" aria-label={`Week from ${form.weekStartDay} to ${lastDay}`}>
+          {week.map((day, i) => (
+            <li key={day} className={i === 6 ? "auto" : undefined}>
+              <span>{day.slice(0, 3)}</span>
+              <span>{i === 6 ? "Auto off" : "Open"}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <FormGroup label="Limit week-offs">
+        <RadioPillGroup
+          name="weekOffLimitPeriod"
+          value={form.weekOffLimitPeriod}
+          onChange={(v) => onChange("weekOffLimitPeriod", v as WeekOffLimitPeriod)}
+          options={[
+            { label: "No limit", value: "None" },
+            { label: "Weekly", value: "Weekly" },
+            { label: "Monthly", value: "Monthly" },
+          ]}
+        />
+      </FormGroup>
+      {form.weekOffLimitPeriod !== "None" && (
+        <div className="form-group">
+          <label className="form-label" htmlFor="week-off-max">
+            Week-offs allowed per {form.weekOffLimitPeriod === "Weekly" ? "week" : "calendar month"}
+            <span className="req"> *</span>
+          </label>
+          <input
+            id="week-off-max"
+            type="number"
+            className="form-input"
+            min={1}
+            max={form.weekOffLimitPeriod === "Weekly" ? 7 : 31}
+            step={1}
+            value={form.weekOffMax}
+            onChange={(e) => onChange("weekOffMax", numberValue(e.target.value))}
+          />
+          <p className="setting-hint">
+            Extra week-off requests are refused.
+            {form.weekOffLimitPeriod === "Monthly" && form.weekOffAutoApplyEnabled &&
+              " Automatic week-offs also stop once this limit is reached."}
+          </p>
+          <FieldError message={weekOffLimitError(form)} />
+        </div>
+      )}
+
+      <div className="setting-row">
+        <div>
+          <p className="setting-name">Week-off needs approval</p>
+          <p className="setting-hint">
+            {!weeklyOff?.active
+              ? `Switch on the "${WEEKLY_OFF_TYPE}" attendance type to use this.`
+              : approvalRequired
+                ? "Uses the approval levels set in Regularization."
+                : "Off means week-offs are approved automatically. Requests for past days still follow Regularization."}
+          </p>
+        </div>
+        <Toggle
+          ariaLabel="Week-off needs approval"
+          checked={approvalRequired}
+          disabled={!weeklyOff?.active}
+          onChange={(v) => updateType(form, onChange, typeIndex, "approvalRequired", v)}
+        />
+      </div>
+
+      <SettingRow
+        label="Use fixed day from User Master"
+        hint="Marks each employee's own week-off day from their User Master record."
+        checked={form.autoWeekOffEnabled}
+        onChange={(v) => onChange("autoWeekOffEnabled", v)}
+      />
     </>
   );
 }
