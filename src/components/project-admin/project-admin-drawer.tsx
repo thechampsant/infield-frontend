@@ -24,6 +24,7 @@ import {
   type DynamicMenuConfig,
 } from "@/lib/api/dynamic-menu-service";
 import { reportConfigService } from "@/lib/api/report-config-service";
+import { ushaCustomReportService } from "@/lib/api/custom-reports/usha-custom/usha-custom-report-service";
 import {
   isReportFavoriteForUser,
   isReportVisibleToUser,
@@ -100,6 +101,7 @@ export function ProjectAdminDrawer({
   const showBackToProjects = canNavigateBackToProjects(user);
   const { connectCount } = useConnectBadge(projectId);
   const base = projectAdminBase(accountCode, projectCode);
+  const [customReportsProjectId, setCustomReportsProjectId] = useState<string | null>(null);
   const baseNavItems = [
     ...(canAccessOverview(user) && user?.projectId === projectId
       ? [
@@ -113,6 +115,7 @@ export function ProjectAdminDrawer({
     ...projectAdminDrawerNav(accountCode, projectCode, {
       adminAccess: resolvedAdminAccess(user),
       canManageReports: canManageReports(user),
+      customReportsEnabled: !!projectId && customReportsProjectId === projectId,
     }),
   ];
 
@@ -157,6 +160,19 @@ export function ProjectAdminDrawer({
   const hasReportsMenu = navItems.some(
     (item) => item.label === "Reports" && (item.children?.length ?? 0) > 0,
   );
+
+  useEffect(() => {
+    if (!projectId || !hasReportsMenu) return;
+    let cancelled = false;
+    ushaCustomReportService.availability(projectId)
+      .then(({ enabled }) => {
+        if (!cancelled) setCustomReportsProjectId(enabled ? projectId : null);
+      })
+      .catch(() => {
+        if (!cancelled) setCustomReportsProjectId(null);
+      });
+    return () => { cancelled = true; };
+  }, [projectId, hasReportsMenu]);
 
   useEffect(() => {
     if (!projectId || !hasReportsMenu) return;
@@ -326,20 +342,27 @@ export function ProjectAdminDrawer({
                         pathname === `${reportsHref}/new` ||
                         pathname.startsWith(`${reportsHref}/new/`);
                       const isListingRoute = pathname === reportsHref;
+                      const isCustomRoute =
+                        pathname === `${reportsHref}/custom` ||
+                        pathname.startsWith(`${reportsHref}/custom/`);
 
                       const subActive =
                         sub.key === "new-report"
                           ? isNewRoute
-                          : sub.key === "favorites"
-                            ? isListingRoute && reportsTab === "favorites"
-                            : isListingRoute && reportsTab !== "favorites";
+                          : sub.key === "custom-reports"
+                            ? isCustomRoute
+                            : sub.key === "favorites"
+                              ? isListingRoute && reportsTab === "favorites"
+                              : isListingRoute && reportsTab !== "favorites";
 
                       const count =
                         sub.key === "all-reports"
                           ? reportCounts?.all
                           : sub.key === "favorites"
                             ? reportCounts?.favorites
-                            : undefined;
+                            : sub.key === "custom-reports"
+                              ? 1
+                              : undefined;
 
                       return (
                         <Link

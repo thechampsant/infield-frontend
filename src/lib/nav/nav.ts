@@ -137,6 +137,7 @@ export function projectAdminDrawerNav(
   options?: {
     canManageModules?: boolean;
     canManageReports?: boolean;
+    customReportsEnabled?: boolean;
     adminAccess?: Array<
       "uploaders" | "modules" | "web-modules" | "form-builder" | "reports" | "dashboards"
     >;
@@ -198,6 +199,16 @@ export function projectAdminDrawerNav(
                 label: "New Report",
                 href: `${base}/reports/new`,
                 icon: "plus" as const,
+              },
+            ]
+          : []),
+        ...(options?.customReportsEnabled
+          ? [
+              {
+                key: "custom-reports",
+                label: "Custom Reports",
+                href: `${base}/reports/custom`,
+                icon: "fileText" as const,
               },
             ]
           : []),
