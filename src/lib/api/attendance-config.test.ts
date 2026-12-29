@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONFIG_FORM,
   docToForm,
+  isBlockedEmployeeCode,
+  isValidHoursAfterCheckIn,
+  parseEmployeeCodes,
+  randomAlertExample,
   formToDto,
   normalizeTakeOver,
   randomRepeatAlertSchedule,
@@ -417,5 +421,56 @@ describe("grooming checks mapping", () => {
       expect(form.groomingChecks).toEqual(["hair", "beard", "shoes"]);
       expect(formToDto(form).imageRecognition.complianceChecks).toEqual([]);
     }
+  });
+});
+
+describe("random attendance timing and selected employees", () => {
+  const doc = (randomAttendance: object) => ({ randomAttendance }) as unknown as AttendanceConfigDoc;
+
+  it("reads a config saved before these settings as fixed times for everyone", () => {
+    const form = docToForm(doc({ isEnabled: true, fromTime: "09:00", tillTime: "17:00", maxNotificationsPerDay: 3 }));
+    expect(form.randomAttendanceTiming).toBe("FIXED_WINDOW");
+    expect(form.randomAttendanceAudience).toBe("ALL");
+    const dto = formToDto(form).randomAttendance;
+    expect(dto).toMatchObject({
+      timing: "FIXED_WINDOW", audience: "ALL", fromTime: "09:00", tillTime: "17:00", maxNotificationsPerDay: 3,
+    });
+    expect(dto).not.toHaveProperty("employeeCodes");
+  });
+
+  it("round-trips after check-in for selected employees, once a day", () => {
+    const form = docToForm(doc({
+      isEnabled: true, timing: "AFTER_CHECK_IN", hoursAfterCheckIn: 6, audience: "SELECTED",
+      employeeCodes: ["E1", "E2"], maxNotificationsPerDay: 5,
+    }));
+    expect(form.randomAttendanceEmployeeCodes).toBe("E1\nE2");
+    expect(formToDto(form).randomAttendance).toMatchObject({
+      timing: "AFTER_CHECK_IN", hoursAfterCheckIn: 6, audience: "SELECTED", employeeCodes: ["E1", "E2"], maxNotificationsPerDay: 1,
+    });
+  });
+
+  it("leaves the new settings out while random attendance is off", () => {
+    const dto = formToDto(docToForm(doc({ isEnabled: false, audience: "SELECTED", employeeCodes: ["E1"] }))).randomAttendance;
+    for (const field of ["timing", "hoursAfterCheckIn", "audience", "employeeCodes"]) expect(dto).not.toHaveProperty(field);
+  });
+
+  it("parses codes pasted from Excel or typed with commas, without repeats", () => {
+    expect(parseEmployeeCodes("E1\r\n e2 ,E3;;\tE1\n\nE2")).toEqual(["E1", "e2", "E3"]);
+    expect(parseEmployeeCodes(" \n, ")).toEqual([]);
+  });
+
+  it("blocks new bad codes but not ones already saved", () => {
+    const row = { employeeCode: "E1", name: null, designation: null, status: "INACTIVE" as const };
+    expect(isBlockedEmployeeCode(row, [])).toBe(true);
+    expect(isBlockedEmployeeCode(row, ["e1"])).toBe(false);
+    expect(isBlockedEmployeeCode({ ...row, status: "OK" }, [])).toBe(false);
+  });
+
+  it("shows the alert and respond-by time for a check-in", () => {
+    expect(randomAlertExample("10:00", 4, 15)).toEqual({ alertAt: "2:00 pm", respondBy: "2:15 pm" });
+    expect(randomAlertExample("21:50", 2, 15)).toEqual({ alertAt: "11:50 pm", respondBy: "12:05 am next day" });
+    expect(randomAlertExample("10:00", 0, 15)).toBeNull();
+    expect(randomAlertExample("", 4, 15)).toBeNull();
+    expect([1, 12, 0, 13, 2.5].map(isValidHoursAfterCheckIn)).toEqual([true, true, false, false, false]);
   });
 });

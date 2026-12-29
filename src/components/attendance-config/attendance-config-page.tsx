@@ -21,6 +21,10 @@ import {
   REGULARIZATION_AUTO_ACTION_MAX_DAYS,
   attendanceConfigService,
   docToForm,
+  isBlockedEmployeeCode,
+  isValidHoursAfterCheckIn,
+  parseEmployeeCodes,
+  RANDOM_ATTENDANCE_MAX_HOURS_AFTER_CHECK_IN,
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
   weekOffLimitError,
@@ -304,6 +308,18 @@ function AttendanceConfigEditor({
     setErrors({});
     setSaving(true);
     try {
+      if (form.randomAttendanceEnabled && form.randomAttendanceAudience === "SELECTED") {
+        const rows = await attendanceConfigService.checkRandomAttendanceEmployees(
+          projectId,
+          parseEmployeeCodes(form.randomAttendanceEmployeeCodes),
+          form.applicableDesignations,
+        );
+        if (rows.some((row) => isBlockedEmployeeCode(row, form.randomAttendanceSavedEmployeeCodes))) {
+          setErrors({ randomAttendanceEmployeeCodes: "Fix or remove the codes marked in red." });
+          setToast({ message: "Please fix the highlighted fields", type: "error" });
+          return false;
+        }
+      }
       if (exists) {
         if (configId) {
           const doc = await attendanceConfigService.updateById(configId, form);
@@ -1026,21 +1042,34 @@ function validateConfig(form: AttendanceConfigForm): Record<string, string> {
   if (weekOffMaxError) errors.weekOffMax = weekOffMaxError;
 
   if (form.randomAttendanceEnabled) {
-    const fromMinutes = parseTimeToMinutes(form.randomAttendanceFromTime);
-    const tillMinutes = parseTimeToMinutes(form.randomAttendanceTillTime);
+    if (form.randomAttendanceTiming === "AFTER_CHECK_IN") {
+      if (!isValidHoursAfterCheckIn(form.randomAttendanceHoursAfterCheckIn)) {
+        errors.randomAttendanceHoursAfterCheckIn = `Enter whole hours from 1 to ${RANDOM_ATTENDANCE_MAX_HOURS_AFTER_CHECK_IN}.`;
+      }
+    } else {
+      const fromMinutes = parseTimeToMinutes(form.randomAttendanceFromTime);
+      const tillMinutes = parseTimeToMinutes(form.randomAttendanceTillTime);
 
-    if (fromMinutes === null || tillMinutes === null) {
-      errors.randomAttendanceTimeWindow = "From and till time are required in HH:mm format.";
-    } else if (tillMinutes <= fromMinutes) {
-      errors.randomAttendanceTimeWindow = "Till time must be after from time.";
+      if (fromMinutes === null || tillMinutes === null) {
+        errors.randomAttendanceTimeWindow = "From and till time are required in HH:mm format.";
+      } else if (tillMinutes <= fromMinutes) {
+        errors.randomAttendanceTimeWindow = "Till time must be after from time.";
+      }
+
+      if (
+        form.randomAttendanceMaxNotificationsPerDay < 1 ||
+        form.randomAttendanceMaxNotificationsPerDay > 10
+      ) {
+        errors.randomAttendanceMaxNotificationsPerDay =
+          "Max notifications per day must be between 1 and 10.";
+      }
     }
 
     if (
-      form.randomAttendanceMaxNotificationsPerDay < 1 ||
-      form.randomAttendanceMaxNotificationsPerDay > 10
+      form.randomAttendanceAudience === "SELECTED" &&
+      parseEmployeeCodes(form.randomAttendanceEmployeeCodes).length === 0
     ) {
-      errors.randomAttendanceMaxNotificationsPerDay =
-        "Max notifications per day must be between 1 and 10.";
+      errors.randomAttendanceEmployeeCodes = "Add at least one employee code.";
     }
 
     if (
