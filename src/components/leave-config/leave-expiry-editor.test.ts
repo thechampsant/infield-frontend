@@ -32,6 +32,12 @@ describe("leave expiry editor", () => {
     expect(html).not.toContain("Preview:");
   });
 
+  it("does not hang when the credit date is cleared", () => {
+    const html = render({ ...safari, creditRule: { type: "FixedDateOfMonth", fixedDate: 0 } });
+    expect(html).toContain("Fixed Credit Date in section 3 must be");
+    expect(html).not.toContain("Preview:");
+  });
+
   it("keeps the carry-forward settings, and hides month end for special leave", () => {
     const html = render({ carryForwardRule: { isAllowed: true, maxDays: 5, expiresAtYearEnd: true } });
     expect(html).toContain("Maximum Carry Forward Days");
