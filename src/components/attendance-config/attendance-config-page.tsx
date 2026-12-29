@@ -23,6 +23,7 @@ import {
   docToForm,
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
+  weekOffLimitError,
   type AttendanceConfigDoc,
   type AttendanceConfigForm,
 } from "@/lib/api/attendance-config";
@@ -1012,6 +1013,9 @@ function validateConfig(form: AttendanceConfigForm): Record<string, string> {
       errors.rejectionReasons = rejectionReasonError;
     }
   }
+
+  const weekOffMaxError = weekOffLimitError(form);
+  if (weekOffMaxError) errors.weekOffMax = weekOffMaxError;
 
   if (form.randomAttendanceEnabled) {
     const fromMinutes = parseTimeToMinutes(form.randomAttendanceFromTime);
