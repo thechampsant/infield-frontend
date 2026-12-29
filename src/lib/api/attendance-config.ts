@@ -162,8 +162,29 @@ export interface RegularizationConfigDto {
   rejectionReasons?: RejectionReasonsConfig;
 }
 
+export const WEEK_DAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+export type WeekDay = (typeof WEEK_DAYS)[number];
+export type WeekOffLimitPeriod = "None" | "Weekly" | "Monthly";
+
+export interface WeekOffRulesDto {
+  weekStartDay: WeekDay;
+  isAutoApplyEnabled: boolean;
+  limitPeriod: WeekOffLimitPeriod;
+  /** Sent only when limitPeriod is not None. */
+  maxWeekOffs?: number;
+}
+
 export interface LeaveModuleConfigDto {
   autoWeekOff: boolean;
+  weekOffRules?: WeekOffRulesDto;
 }
 
 export type ShiftAssignmentMode = "USER_MASTER" | "STORE_MASTER";
@@ -176,8 +197,20 @@ export interface ShiftManagementConfigDto {
   bypassAttendanceTypes: string[];
 }
 
+export type GroomingCheck = "hair" | "logo" | "beard" | "shoes";
+
+/** Checks an admin can choose, in the order employees see them. */
+export const GROOMING_CHECKS: { value: GroomingCheck; label: string; passesWhen: string }[] = [
+  { value: "hair", label: "Hair Style", passesWhen: "Hair can be seen in the photo" },
+  { value: "logo", label: "Logo", passesWhen: "Uniform logo text matches the account name" },
+  { value: "beard", label: "Beard", passesWhen: "Face is clear enough to check; clean-shaven also passes" },
+  { value: "shoes", label: "Footwear", passesWhen: "Formal shoes, sneakers, sports shoes, boots or loafers" },
+];
+
 export interface ImageRecognitionConfigDto {
   isEnabled: boolean;
+  /** Checks behind the Pass/Fail result. Empty = no result. */
+  complianceChecks?: GroomingCheck[];
 }
 
 export interface MissedRandomAttendanceRegularizationDto {
@@ -326,6 +359,8 @@ export interface AttendanceConfigForm {
   shiftBypassAttendanceTypes: string[];
   maxWorkingHoursTimerLimitEnabled: boolean;
   imageRecognitionEnabled: boolean;
+  groomingResultEnabled: boolean;
+  groomingChecks: GroomingCheck[];
   randomAttendanceEnabled: boolean;
   randomAttendanceFromTime: string;
   randomAttendanceTillTime: string;
@@ -360,6 +395,12 @@ export interface AttendanceConfigForm {
   rejectionReasons: RejectionReasonsForm;
 
   autoWeekOffEnabled: boolean;
+  weekStartDay: WeekDay;
+  weekOffAutoApplyEnabled: boolean;
+  weekOffLimitPeriod: WeekOffLimitPeriod;
+  weekOffMax: number;
+  /** True when the backend already holds week-off rules for this config. */
+  weekOffRulesSaved: boolean;
 }
 
 const DEFAULT_TYPE_COLOUR = "#3377ff";
@@ -478,6 +519,8 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   shiftBypassAttendanceTypes: [],
   maxWorkingHoursTimerLimitEnabled: false,
   imageRecognitionEnabled: false,
+  groomingResultEnabled: false,
+  groomingChecks: ["hair", "beard", "shoes"],
   randomAttendanceEnabled: false,
   randomAttendanceFromTime: "10:00",
   randomAttendanceTillTime: "18:00",
@@ -510,6 +553,11 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   rejectionReasons: emptyRejectionReasons(),
 
   autoWeekOffEnabled: false,
+  weekStartDay: "Sunday",
+  weekOffAutoApplyEnabled: false,
+  weekOffLimitPeriod: "None",
+  weekOffMax: 1,
+  weekOffRulesSaved: false,
 };
 
 function isStructuredRuleEnabled(rule: unknown): boolean {
@@ -628,6 +676,7 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
   const reg = doc.regularization;
   const approvalLevels = approvalLevelsToForm(reg);
   const rootIrEnabled = Boolean(doc.imageRecognition?.isEnabled);
+  const groomingChecks = doc.imageRecognition?.complianceChecks ?? [];
   const rootRandomEnabled = Boolean(doc.randomAttendance?.isEnabled);
 
   const types: AttendanceTypeForm[] =
@@ -656,6 +705,7 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
         })
       : DEFAULT_ATTENDANCE_TYPES.map((t) => ({ ...t }));
 
+  const weekOffRules = doc.leaveModule?.weekOffRules;
   return {
     id: doc._id ?? doc.id,
     name: doc.name ?? "",
@@ -706,6 +756,8 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
       : [],
     maxWorkingHoursTimerLimitEnabled: Boolean(wh?.enableTimerLimit),
     imageRecognitionEnabled: rootIrEnabled,
+    groomingResultEnabled: groomingChecks.length > 0,
+    groomingChecks: groomingChecks.length > 0 ? groomingChecks : DEFAULT_CONFIG_FORM.groomingChecks,
     randomAttendanceEnabled: rootRandomEnabled,
     randomAttendanceFromTime:
       doc.randomAttendance?.fromTime ?? DEFAULT_CONFIG_FORM.randomAttendanceFromTime,
@@ -754,6 +806,11 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
     rejectionReasons: rejectionReasonsToForm(reg?.rejectionReasons),
 
     autoWeekOffEnabled: Boolean(doc.leaveModule?.autoWeekOff),
+    weekStartDay: weekOffRules?.weekStartDay ?? DEFAULT_CONFIG_FORM.weekStartDay,
+    weekOffAutoApplyEnabled: Boolean(weekOffRules?.isAutoApplyEnabled),
+    weekOffLimitPeriod: weekOffRules?.limitPeriod ?? DEFAULT_CONFIG_FORM.weekOffLimitPeriod,
+    weekOffMax: weekOffRules?.maxWeekOffs ?? DEFAULT_CONFIG_FORM.weekOffMax,
+    weekOffRulesSaved: Boolean(weekOffRules),
   };
 }
 
@@ -764,6 +821,51 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
 function label(value: string, fallback: string): LabelConfigDto {
   const trimmed = value.trim();
   return { isEnabled: true, label: trimmed || fallback };
+}
+
+/**
+ * The backend rejects fields it does not know, so rules are sent only once a project uses them.
+ * That keeps saving working for everyone else on a backend without INF2-3196.
+ */
+function weekOffRulesToDto(form: AttendanceConfigForm): Pick<LeaveModuleConfigDto, "weekOffRules"> {
+  const isDefault =
+    form.weekStartDay === DEFAULT_CONFIG_FORM.weekStartDay &&
+    !form.weekOffAutoApplyEnabled &&
+    form.weekOffLimitPeriod === "None";
+  if (isDefault && !form.weekOffRulesSaved) return {};
+  return {
+    weekOffRules: {
+      weekStartDay: form.weekStartDay,
+      isAutoApplyEnabled: form.weekOffAutoApplyEnabled,
+      limitPeriod: form.weekOffLimitPeriod,
+      ...(form.weekOffLimitPeriod !== "None" && { maxWeekOffs: form.weekOffMax }),
+    },
+  };
+}
+
+export const WEEKLY_OFF_TYPE = "Weekly Off";
+
+/**
+ * True when week-offs can be recorded but Weekly Off is not bypassed, so they are saved as check-ins.
+ * Automatic week-offs are recorded even when the type is inactive.
+ */
+export function weeklyOffNeedsBypass(
+  form: Pick<AttendanceConfigForm, "types" | "weekOffAutoApplyEnabled" | "autoWeekOffEnabled">,
+): boolean {
+  const type = form.types.find((t) => t.name.trim() === WEEKLY_OFF_TYPE);
+  if (!type || type.isBypassed) return false;
+  return type.active || form.weekOffAutoApplyEnabled || form.autoWeekOffEnabled;
+}
+
+/** Error text for the week-off limit, or undefined when it is valid or not used. */
+export function weekOffLimitError(
+  form: Pick<AttendanceConfigForm, "weekOffLimitPeriod" | "weekOffMax">,
+): string | undefined {
+  if (form.weekOffLimitPeriod === "None") return undefined;
+  const highest = form.weekOffLimitPeriod === "Weekly" ? 7 : 31;
+  return Number.isInteger(form.weekOffMax) && form.weekOffMax >= 1 && form.weekOffMax <= highest
+    ? undefined
+    : `Enter a whole number from 1 to ${highest}.`;
 }
 
 export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
@@ -860,7 +962,10 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
       reasonOptions: mapReasonOptionsToDto(form.regReasonOptions),
       rejectionReasons: rejectionReasonsToDto(form.rejectionReasons),
     },
-    leaveModule: { autoWeekOff: form.autoWeekOffEnabled },
+    leaveModule: {
+      autoWeekOff: form.autoWeekOffEnabled,
+      ...weekOffRulesToDto(form),
+    },
     shiftManagement: {
       nightCycleResetBufferMinutes: buffer,
       isEnabled: form.shiftManagementEnabled,
@@ -870,7 +975,10 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
         .map((name) => name.trim())
         .filter((name, index, names) => Boolean(name) && activeTypeNames.has(name) && names.indexOf(name) === index),
     },
-    imageRecognition: { isEnabled: form.imageRecognitionEnabled },
+    imageRecognition: {
+      isEnabled: form.imageRecognitionEnabled,
+      complianceChecks: form.groomingResultEnabled ? form.groomingChecks : [],
+    },
     randomAttendance: {
       isEnabled: form.randomAttendanceEnabled,
       fromTime: form.randomAttendanceEnabled ? form.randomAttendanceFromTime : null,
