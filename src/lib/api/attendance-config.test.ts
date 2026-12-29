@@ -7,6 +7,7 @@ import {
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
   weekOffLimitError,
+  weeklyOffNeedsBypass,
   type AttendanceConfigDoc,
   type AttendanceConfigForm,
   type AttendanceTypeForm,
@@ -378,5 +379,19 @@ describe("week-off rules (INF2-3196)", () => {
     for (const weekOffMax of [0, 1.5, 8]) {
       expect(weekOffLimitError({ weekOffLimitPeriod: "Weekly", weekOffMax })).toBe("Enter a whole number from 1 to 7.");
     }
+  });
+
+  it("flags Weekly Off without Bypass only when week-offs can be recorded", () => {
+    const form = (type: Partial<AttendanceTypeForm>, rest: Partial<AttendanceConfigForm> = {}) => ({
+      ...DEFAULT_CONFIG_FORM,
+      ...rest,
+      types: DEFAULT_CONFIG_FORM.types.map((t) => (t.name === "Weekly Off" ? { ...t, ...type } : t)),
+    });
+    expect(weeklyOffNeedsBypass(DEFAULT_CONFIG_FORM)).toBe(false);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false }))).toBe(true);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false, active: false }))).toBe(false);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false, active: false }, { weekOffAutoApplyEnabled: true }))).toBe(true);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false, active: false }, { autoWeekOffEnabled: true }))).toBe(true);
+    expect(weeklyOffNeedsBypass({ ...DEFAULT_CONFIG_FORM, types: [] })).toBe(false);
   });
 });

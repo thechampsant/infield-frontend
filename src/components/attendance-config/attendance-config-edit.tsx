@@ -24,8 +24,10 @@ import {
   attendanceConfigService,
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
+  WEEKLY_OFF_TYPE,
   WEEK_DAYS,
   weekOffLimitError,
+  weeklyOffNeedsBypass,
 } from "@/lib/api/attendance-config";
 import { designationService, type Designation } from "@/lib/api/designation-service";
 import { ResubmissionAttemptsField } from "@/components/approval/resubmission-attempts-field";
@@ -2222,8 +2224,6 @@ function RepeatAlertSettings({
   );
 }
 
-const WEEKLY_OFF_TYPE = "Weekly Off";
-
 function WeekOffRulesSettings({ form, onChange }: { form: AttendanceConfigForm; onChange: ChangeFn }) {
   const startIndex = WEEK_DAYS.indexOf(form.weekStartDay);
   const week = WEEK_DAYS.map((_, i) => WEEK_DAYS[(startIndex + i) % 7]);
@@ -2234,6 +2234,14 @@ function WeekOffRulesSettings({ form, onChange }: { form: AttendanceConfigForm; 
 
   return (
     <>
+      {weeklyOffNeedsBypass(form) && (
+        <div className="warning-banner" role="alert">
+          <span>
+            <strong>Bypass is off for {WEEKLY_OFF_TYPE}.</strong> Week-offs will be recorded like a check-in instead of
+            just marking the day. To fix this, switch on Bypass for {WEEKLY_OFF_TYPE} in Attendance types.
+          </span>
+        </div>
+      )}
       <div className="form-row-2">
         <div className="form-group">
           <label className="form-label" htmlFor="week-start-day">Week starts on</label>
