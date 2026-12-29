@@ -10,6 +10,8 @@ import type {
   PhotoSource,
   RegWindowType,
   RegularizationAutoAction,
+  RandomAttendanceAudience,
+  RandomAttendanceTiming,
   RegularizationReasonOptionForm,
   ShiftAssignmentMode,
   WeekDay,
@@ -23,6 +25,7 @@ import {
   REGULARIZATION_AUTO_ACTION_MAX_DAYS,
   normalizeTakeOver,
   attendanceConfigService,
+  randomAlertsPerDay,
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
   WEEKLY_OFF_TYPE,
@@ -35,6 +38,7 @@ import { ResubmissionAttemptsField } from "@/components/approval/resubmission-at
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
 import { ApprovalWindowEditor } from "@/components/approval/approval-window-editor";
 import { MonthlyApprovalHierarchy } from "@/components/approval/monthly-approval-hierarchy";
+import { AfterCheckInSettings, SelectedEmployeesSettings } from "./random-attendance-targeting";
 import { configuredApprovalWindowMode } from "@/lib/api/approval-window";
 
 type ChangeFn = <K extends keyof AttendanceConfigForm>(
@@ -484,41 +488,60 @@ export function AttendanceConfigEdit({
             </div>
           ) : (
             <>
+              <FormGroup label="When the alert goes out" required>
+                <RadioPillGroup
+                  name="random-attendance-timing"
+                  options={[
+                    { label: "Between fixed times", value: "FIXED_WINDOW" },
+                    { label: "After check-in", value: "AFTER_CHECK_IN" },
+                  ]}
+                  value={form.randomAttendanceTiming}
+                  onChange={(v) => onChange("randomAttendanceTiming", v as RandomAttendanceTiming)}
+                />
+              </FormGroup>
+              {form.randomAttendanceTiming === "AFTER_CHECK_IN" ? (
+                <AfterCheckInSettings form={form} errors={errors} onChange={onChange} />
+              ) : (
+                <>
+                  <div className="form-row-2">
+                    <FormGroup label="From time" required>
+                      <input
+                        type="time"
+                        className="form-input"
+                        value={form.randomAttendanceFromTime}
+                        onChange={(e) => onChange("randomAttendanceFromTime", e.target.value)}
+                      />
+                    </FormGroup>
+                    <FormGroup label="Till time" required>
+                      <input
+                        type="time"
+                        className="form-input"
+                        value={form.randomAttendanceTillTime}
+                        onChange={(e) => onChange("randomAttendanceTillTime", e.target.value)}
+                      />
+                    </FormGroup>
+                  </div>
+                  <FieldError message={errors.randomAttendanceTimeWindow} />
+                </>
+              )}
               <div className="form-row-2">
-                <FormGroup label="From time" required>
-                  <input
-                    type="time"
-                    className="form-input"
-                    value={form.randomAttendanceFromTime}
-                    onChange={(e) => onChange("randomAttendanceFromTime", e.target.value)}
-                  />
-                </FormGroup>
-                <FormGroup label="Till time" required>
-                  <input
-                    type="time"
-                    className="form-input"
-                    value={form.randomAttendanceTillTime}
-                    onChange={(e) => onChange("randomAttendanceTillTime", e.target.value)}
-                  />
-                </FormGroup>
-              </div>
-              <FieldError message={errors.randomAttendanceTimeWindow} />
-              <div className="form-row-2">
-                <FormGroup label="Max notifications per day" required>
-                  <input
-                    type="number"
-                    className="form-input"
-                    min={1}
-                    max={10}
-                    value={form.randomAttendanceMaxNotificationsPerDay}
-                    onChange={(e) =>
-                      onChange(
-                        "randomAttendanceMaxNotificationsPerDay",
-                        numberValue(e.target.value),
-                      )
-                    }
-                  />
-                </FormGroup>
+                {form.randomAttendanceTiming === "FIXED_WINDOW" && (
+                  <FormGroup label="Max notifications per day" required>
+                    <input
+                      type="number"
+                      className="form-input"
+                      min={1}
+                      max={10}
+                      value={form.randomAttendanceMaxNotificationsPerDay}
+                      onChange={(e) =>
+                        onChange(
+                          "randomAttendanceMaxNotificationsPerDay",
+                          numberValue(e.target.value),
+                        )
+                      }
+                    />
+                  </FormGroup>
+                )}
                 <FormGroup label="Response window minutes" required>
                   <input
                     type="number"
@@ -538,6 +561,20 @@ export function AttendanceConfigEdit({
               <FieldError message={errors.randomAttendanceMaxNotificationsPerDay} />
               <FieldError message={errors.randomAttendanceResponseWindowMinutes} />
               <RepeatAlertSettings form={form} errors={errors} onChange={onChange} />
+              <FormGroup label="Who gets the alert" required>
+                <RadioPillGroup
+                  name="random-attendance-audience"
+                  options={[
+                    { label: "Everyone in this configuration", value: "ALL" },
+                    { label: "Selected employees", value: "SELECTED" },
+                  ]}
+                  value={form.randomAttendanceAudience}
+                  onChange={(v) => onChange("randomAttendanceAudience", v as RandomAttendanceAudience)}
+                />
+              </FormGroup>
+              {form.randomAttendanceAudience === "SELECTED" && (
+                <SelectedEmployeesSettings form={form} errors={errors} onChange={onChange} projectId={projectId} />
+              )}
               <FormGroup label="Expired window message">
                 <textarea
                   className="form-input"
@@ -2222,7 +2259,7 @@ function RepeatAlertSettings({
   const liveFitError = schedule && !schedule.fits
     ? repeatAlertsDontFitMessage(schedule.maxThatFit, windowMinutes, interval)
     : undefined;
-  const perDay = Math.round(form.randomAttendanceMaxNotificationsPerDay) * (schedule?.offsets.length ?? 1);
+  const perDay = Math.round(randomAlertsPerDay(form)) * (schedule?.offsets.length ?? 1);
 
   return (
     <>
