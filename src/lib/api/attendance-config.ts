@@ -197,8 +197,20 @@ export interface ShiftManagementConfigDto {
   bypassAttendanceTypes: string[];
 }
 
+export type GroomingCheck = "hair" | "logo" | "beard" | "shoes";
+
+/** Checks an admin can choose, in the order employees see them. */
+export const GROOMING_CHECKS: { value: GroomingCheck; label: string; passesWhen: string }[] = [
+  { value: "hair", label: "Hair Style", passesWhen: "Hair can be seen in the photo" },
+  { value: "logo", label: "Logo", passesWhen: "Uniform logo text matches the account name" },
+  { value: "beard", label: "Beard", passesWhen: "Face is clear enough to check; clean-shaven also passes" },
+  { value: "shoes", label: "Footwear", passesWhen: "Formal shoes, sneakers, sports shoes, boots or loafers" },
+];
+
 export interface ImageRecognitionConfigDto {
   isEnabled: boolean;
+  /** Checks behind the Pass/Fail result. Empty = no result. */
+  complianceChecks?: GroomingCheck[];
 }
 
 export interface MissedRandomAttendanceRegularizationDto {
@@ -347,6 +359,8 @@ export interface AttendanceConfigForm {
   shiftBypassAttendanceTypes: string[];
   maxWorkingHoursTimerLimitEnabled: boolean;
   imageRecognitionEnabled: boolean;
+  groomingResultEnabled: boolean;
+  groomingChecks: GroomingCheck[];
   randomAttendanceEnabled: boolean;
   randomAttendanceFromTime: string;
   randomAttendanceTillTime: string;
@@ -505,6 +519,8 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   shiftBypassAttendanceTypes: [],
   maxWorkingHoursTimerLimitEnabled: false,
   imageRecognitionEnabled: false,
+  groomingResultEnabled: false,
+  groomingChecks: ["hair", "beard", "shoes"],
   randomAttendanceEnabled: false,
   randomAttendanceFromTime: "10:00",
   randomAttendanceTillTime: "18:00",
@@ -660,6 +676,7 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
   const reg = doc.regularization;
   const approvalLevels = approvalLevelsToForm(reg);
   const rootIrEnabled = Boolean(doc.imageRecognition?.isEnabled);
+  const groomingChecks = doc.imageRecognition?.complianceChecks ?? [];
   const rootRandomEnabled = Boolean(doc.randomAttendance?.isEnabled);
 
   const types: AttendanceTypeForm[] =
@@ -739,6 +756,8 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
       : [],
     maxWorkingHoursTimerLimitEnabled: Boolean(wh?.enableTimerLimit),
     imageRecognitionEnabled: rootIrEnabled,
+    groomingResultEnabled: groomingChecks.length > 0,
+    groomingChecks: groomingChecks.length > 0 ? groomingChecks : DEFAULT_CONFIG_FORM.groomingChecks,
     randomAttendanceEnabled: rootRandomEnabled,
     randomAttendanceFromTime:
       doc.randomAttendance?.fromTime ?? DEFAULT_CONFIG_FORM.randomAttendanceFromTime,
@@ -956,7 +975,10 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
         .map((name) => name.trim())
         .filter((name, index, names) => Boolean(name) && activeTypeNames.has(name) && names.indexOf(name) === index),
     },
-    imageRecognition: { isEnabled: form.imageRecognitionEnabled },
+    imageRecognition: {
+      isEnabled: form.imageRecognitionEnabled,
+      complianceChecks: form.groomingResultEnabled ? form.groomingChecks : [],
+    },
     randomAttendance: {
       isEnabled: form.randomAttendanceEnabled,
       fromTime: form.randomAttendanceEnabled ? form.randomAttendanceFromTime : null,
