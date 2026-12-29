@@ -17,7 +17,9 @@ vi.mock("react", async (original) => ({
   useCallback: (callback: unknown) => callback,
   useEffect: (effect: () => unknown) => { if (hooks.mounting) hooks.effects.push(effect); },
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+const tracking = vi.hoisted(() => ({ access: vi.fn(), replace: vi.fn() }));
+vi.mock("@/lib/reports/use-claim-tracking-access", () => ({ useClaimTrackingAccess: tracking.access }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: tracking.replace }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/auth/auth-context", () => ({ useOptionalAuth: () => ({ user: { role: "PROJECT_ADMIN" } }) }));
 vi.mock("@/lib/project-admin/project-context", () => ({ useOptionalProjectContext: () => ({ projectId: "project" }) }));
 vi.mock("../reports-shell", () => ({ useOptionalReportsShell: () => null }));
@@ -48,6 +50,7 @@ describe("Report Configurations cloning", () => {
   beforeEach(() => {
     hooks.values = []; hooks.effects = []; hooks.cursor = 0; hooks.mounting = true;
     vi.clearAllMocks();
+    tracking.access.mockReturnValue(false);
     vi.mocked(reportConfigService.listConfigs).mockResolvedValue([source]);
   });
 
@@ -75,6 +78,29 @@ describe("Report Configurations cloning", () => {
     const updated = elements(render());
     expect(updated.find(element => element.props.role === "alert")?.props.children).toBe("Clone failed");
     expect(updated.filter(element => element.props.report)).toHaveLength(1);
+  });
+
+  it.each([true, false])("waits for tracking access before redirecting a single claims report (allowed: %s)", async allowed => {
+    const id = "6a69e0fae936667dcac0e956";
+    tracking.access.mockReturnValue(undefined);
+    vi.mocked(reportConfigService.listConfigs).mockResolvedValue([
+      { ...source, _id: id, primarySource: { sourceKey: "CLAIMS", collectionName: "claims" } },
+    ]);
+    const tree = await mount();
+    elements(tree).find(element => element.props.onClaimsOnlyChange)?.props.onClaimsOnlyChange?.(true);
+    function runEffects() {
+      hooks.effects = [];
+      hooks.mounting = true;
+      render();
+      hooks.effects.forEach(effect => effect());
+    }
+    runEffects();
+    await Promise.resolve();
+    expect(tracking.replace).not.toHaveBeenCalled();
+    tracking.access.mockReturnValue(allowed);
+    runEffects();
+    await Promise.resolve();
+    expect(tracking.replace).toHaveBeenCalledWith(`/project-admin/account/project/reports/${allowed ? "claims" : id}`);
   });
 
   it("lists only claims reports from the deactivation dialog's reports link", async () => {

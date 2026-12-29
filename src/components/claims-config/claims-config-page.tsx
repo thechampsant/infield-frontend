@@ -1,4 +1,7 @@
 "use client";
+import { ORIENT_PROJECT_ID } from "@/lib/orient/orient-report.constants";
+import { useOptionalAuth } from "@/lib/auth/auth-context";
+import { useClaimTrackingAccess } from "@/lib/reports/use-claim-tracking-access";
 import { ManagerEditor } from "@/components/approval/manager-editor";
 import {
   cleanLevel,
@@ -226,8 +229,8 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
     projectAdminTimeoutAction: "AUTO_REJECT",
     projectAdminAttachmentRequired: true,
     withdrawPolicy: template.withdrawalPolicy ?? "NOT_ALLOWED",
-    payoutTrackingEnabled: false,
-    payoutFinanceDesignationId: "",
+    payoutTrackingEnabled: template.payoutTrackingEnabled ?? false,
+    payoutFinanceDesignationId: template.payoutFinanceDesignationId ?? "",
     payoutAllowRejectValidated: true,
     claimTypes:
       template.claimTypes.length > 0
@@ -587,6 +590,8 @@ export function ClaimsConfigPage({
   projectCode: string;
 }) {
   const modulesHref = `${projectAdminBase(accountCode, projectCode)}/modules`;
+  const user = useOptionalAuth()?.user;
+  const localFinanceSettings = useClaimTrackingAccess(projectId === ORIENT_PROJECT_ID ? "" : projectId, user);
 
   const [view, setView] = useState<ViewMode>("list");
   const [configType, setConfigType] = useState<ConfigType>("template");
@@ -907,7 +912,17 @@ export function ClaimsConfigPage({
       ? [...validateTemplate(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)]
       : [...validateDirectConfig(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)];
     
-    const shared = claimsApprovalPayload(activeTemplate);
+    const payout = (projectId === ORIENT_PROJECT_ID || localFinanceSettings) && (
+      activeTemplate.payoutTrackingEnabled !== savedEditorSnapshot.payoutTrackingEnabled ||
+      activeTemplate.payoutFinanceDesignationId !== savedEditorSnapshot.payoutFinanceDesignationId
+    ) ? {
+        payoutTrackingEnabled: activeTemplate.payoutTrackingEnabled,
+        payoutFinanceDesignationId: activeTemplate.payoutFinanceDesignationId || null,
+      } : {};
+    if (payout.payoutTrackingEnabled && !payout.payoutFinanceDesignationId) {
+      errors.push("Select a V5 Finance designation for payout tracking.");
+    }
+    const shared = { ...claimsApprovalPayload(activeTemplate), ...payout };
     if (activeTemplate.rules) errors.push(...validateRules(activeTemplate.rules, payoutFinanceDesignationName));
     setFormErrors(errors);
     if (errors.length > 0) {

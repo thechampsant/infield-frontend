@@ -82,6 +82,8 @@ function readWithdrawalPolicy(value: unknown): ClaimWithdrawPolicy | undefined {
 }
 
 interface SharedApproval extends Escalation {
+  payoutTrackingEnabled?: boolean;
+  payoutFinanceDesignationId?: string | null;
   withdrawalPolicy?: ClaimWithdrawPolicy;
   approvalWorkflow?: ClaimApprovalWorkflow;
 }
@@ -382,6 +384,8 @@ function normalizeClaimsConfig(
     designationId: stringValue(raw.designationId) || fallback.designationId,
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
     ...readSettings(raw),
+    payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
+    payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
     withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
@@ -421,6 +425,8 @@ function normalizeClaimsTemplate(
     applicableDesignations,
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
     ...readSettings(raw),
+    payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
+    payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
     withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
@@ -492,6 +498,8 @@ function ensureMockConfig(input: SaveClaimsConfigInput): ClaimsConfigDocument {
     designationId: input.designationId,
     isModuleEnabled: Boolean(input.isModuleEnabled),
     ...readSettings({...input}),
+    payoutTrackingEnabled: input.payoutTrackingEnabled,
+    payoutFinanceDesignationId: input.payoutFinanceDesignationId,
     withdrawalPolicy: input.withdrawalPolicy ?? existing?.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
@@ -519,6 +527,8 @@ function ensureMockTemplate(input: SharedApproval & {
     applicableDesignations: input.applicableDesignations,
     isModuleEnabled: Boolean(input.isModuleEnabled),
     ...readSettings({...input}),
+    payoutTrackingEnabled: input.payoutTrackingEnabled,
+    payoutFinanceDesignationId: input.payoutFinanceDesignationId,
     withdrawalPolicy: input.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
