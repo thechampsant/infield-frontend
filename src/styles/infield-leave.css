@@ -714,6 +714,87 @@
   gap: 10px;
 }
 
+.leave-expiry-options {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.leave-expiry-options .leave-choice-option {
+  cursor: pointer;
+}
+
+.leave-expiry-options small {
+  display: block;
+  margin-top: 2px;
+  color: var(--leave-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.leave-expiry-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.leave-expiry-facts > div {
+  border-radius: 10px;
+  background: var(--leave-surface-soft);
+  padding: 9px 11px;
+}
+
+.leave-expiry-facts dt,
+.leave-expiry-facts small {
+  color: var(--leave-muted);
+  font-size: 11px;
+}
+
+.leave-expiry-facts dd {
+  margin: 2px 0;
+  color: var(--leave-navy);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.leave-expiry-error {
+  margin: 0;
+  color: var(--leave-red);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.leave-expiry-preview h3 {
+  margin: 0 0 4px;
+  color: var(--leave-navy);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.leave-expiry-preview dl {
+  margin: 0;
+}
+
+.leave-expiry-preview dl > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+  border-top: 1px solid var(--leave-border);
+  padding: 8px 0;
+  font-size: 12px;
+}
+
+.leave-expiry-preview dt {
+  color: var(--leave-navy);
+  font-weight: 800;
+}
+
+.leave-expiry-preview dd {
+  margin: 0;
+}
+
 .leave-toggle-row {
   position: relative;
   display: flex;

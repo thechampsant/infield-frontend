@@ -333,7 +333,7 @@ export default function UsersMasterPage() {
         onOpenUDFConfig={() => setUdfOpen(true)}
         onRefresh={load}
         onExport={handleExport}
-        claimsHref={`${projectAdminBase(accountCode, projectCode)}/inbox-items`}
+        claimsHref={`${projectAdminBase(accountCode, projectCode)}/reports?source=claims`}
         exportPreparing={masterExport.preparing}
       />
 

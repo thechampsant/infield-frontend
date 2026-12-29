@@ -69,9 +69,22 @@ export interface ClaimTypeDefinition {
   perKmRateConfig?: ClaimPerKmRateConfig;
 }
 
+export const claimWithdrawalPolicies = [
+  "NOT_ALLOWED",
+  "UNTIL_FIRST_ACTION",
+  "UNTIL_FINAL_MANAGER_APPROVAL",
+  "UNTIL_FINANCE_VALIDATION",
+] as const;
+export type ClaimWithdrawPolicy = typeof claimWithdrawalPolicies[number];
+
+function readWithdrawalPolicy(value: unknown): ClaimWithdrawPolicy | undefined {
+  return claimWithdrawalPolicies.find(policy => policy === value);
+}
+
 interface SharedApproval extends Escalation {
   payoutTrackingEnabled?: boolean;
   payoutFinanceDesignationId?: string | null;
+  withdrawalPolicy?: ClaimWithdrawPolicy;
   approvalWorkflow?: ClaimApprovalWorkflow;
 }
 
@@ -373,6 +386,7 @@ function normalizeClaimsConfig(
     ...readSettings(raw),
     payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
     payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
+    withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
     claimTypes: claimTypesRaw.map((item) =>
@@ -413,6 +427,7 @@ function normalizeClaimsTemplate(
     ...readSettings(raw),
     payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
     payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
+    withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
     claimTypes: claimTypesRaw.map((item) =>
@@ -485,6 +500,7 @@ function ensureMockConfig(input: SaveClaimsConfigInput): ClaimsConfigDocument {
     ...readSettings({...input}),
     payoutTrackingEnabled: input.payoutTrackingEnabled,
     payoutFinanceDesignationId: input.payoutFinanceDesignationId,
+    withdrawalPolicy: input.withdrawalPolicy ?? existing?.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
     claimTypes: existing?.claimTypes ?? [],
@@ -513,6 +529,7 @@ function ensureMockTemplate(input: SharedApproval & {
     ...readSettings({...input}),
     payoutTrackingEnabled: input.payoutTrackingEnabled,
     payoutFinanceDesignationId: input.payoutFinanceDesignationId,
+    withdrawalPolicy: input.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
     claimTypes: [],
@@ -686,6 +703,7 @@ export const claimsConfigService = {
         applicableDesignations: template.applicableDesignations,
         isModuleEnabled: template.isModuleEnabled,
         ...readSettings({...template}),
+        withdrawalPolicy: template.withdrawalPolicy,
         approvalWorkflow: template.approvalWorkflow,
         backdateConfig: template.backdateConfig,
       });
@@ -863,6 +881,7 @@ export const claimsConfigService = {
           projectId: nextTemplate.projectId,
           designationId: nextTemplate.applicableDesignations[0] ?? "",
           isModuleEnabled: nextTemplate.isModuleEnabled,
+          withdrawalPolicy: nextTemplate.withdrawalPolicy,
           backdateConfig: nextTemplate.backdateConfig,
           claimTypes: nextTemplate.claimTypes,
           createdAt: nextTemplate.createdAt,

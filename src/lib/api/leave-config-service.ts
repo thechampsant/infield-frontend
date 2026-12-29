@@ -50,6 +50,12 @@ export interface HolidayGroupingField {
   options?: string[];
 }
 
+export interface LeaveCycleExpiry {
+  isEnabled: boolean;
+  /** Last day to apply for and approve leave of the cycle that just ended. */
+  cutoffDay?: number;
+}
+
 export interface LeaveTypeConfig {
   [key: string]: unknown;
   autoApprovalRules?: {
@@ -84,6 +90,8 @@ export interface LeaveTypeConfig {
     isAllowed: boolean;
     maxDays: number;
     expiresAtYearEnd: boolean;
+    /** Unused leave lapses after each attendance cycle. Absent when never set. */
+    cycleExpiry?: LeaveCycleExpiry;
   };
   applicationRules: {
     allowBackdated: boolean;
@@ -546,6 +554,7 @@ export function normalizeLeaveType(value: unknown): LeaveTypeConfig {
   const creditRule = record(raw.creditRule);
   const newJoinerRules = record(raw.newJoinerRules);
   const carryForwardRule = record(raw.carryForwardRule);
+  const cycleExpiry = record(carryForwardRule.cycleExpiry);
   const applicationRules = record(raw.applicationRules);
   const appClosing = record(applicationRules.applicationClosingDate);
   const managerClosing = record(applicationRules.managerApprovalClosingDate);
@@ -622,6 +631,12 @@ export function normalizeLeaveType(value: unknown): LeaveTypeConfig {
       isAllowed: bool(carryForwardRule.isAllowed),
       maxDays: num(carryForwardRule.maxDays, 0),
       expiresAtYearEnd: bool(carryForwardRule.expiresAtYearEnd),
+      ...(carryForwardRule.cycleExpiry && typeof carryForwardRule.cycleExpiry === "object" ? {
+        cycleExpiry: {
+          isEnabled: bool(cycleExpiry.isEnabled),
+          ...(typeof cycleExpiry.cutoffDay === "number" ? { cutoffDay: cycleExpiry.cutoffDay } : {}),
+        },
+      } : {}),
     },
     applicationRules: {
       allowBackdated: bool(applicationRules.allowBackdated),

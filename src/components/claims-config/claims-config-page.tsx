@@ -56,10 +56,8 @@ import {
   ClaimsProjectAdminEscalationCard,
   type ProjectAdminTimeoutAction,
 } from "./claims-project-admin-escalation-card";
-import {
-  ClaimsEmployeeActionsCard,
-  type ClaimWithdrawPolicy,
-} from "./claims-employee-actions-card";
+import { ClaimsEmployeeActionsCard } from "./claims-employee-actions-card";
+import type { ClaimWithdrawPolicy } from "@/lib/api/claims-config-service";
 import { ClaimsPayoutTrackingCard } from "./claims-payout-tracking-card";
 import { AddClaimTypeModal, type AddClaimTypePayload } from "./add-claim-type-modal";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
@@ -230,7 +228,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
     projectAdminTimeoutDays: "7",
     projectAdminTimeoutAction: "AUTO_REJECT",
     projectAdminAttachmentRequired: true,
-    withdrawPolicy: "NOT_ALLOWED",
+    withdrawPolicy: template.withdrawalPolicy ?? "NOT_ALLOWED",
     payoutTrackingEnabled: template.payoutTrackingEnabled ?? false,
     payoutFinanceDesignationId: template.payoutFinanceDesignationId ?? "",
     payoutAllowRejectValidated: true,
@@ -332,6 +330,13 @@ function withSavedRejectionReasons(claimType: EditorClaimType): EditorClaimType 
   return claimType.rejectionReasons
     ? { ...claimType, rejectionReasons: markRejectionReasonsSaved(claimType.rejectionReasons) }
     : claimType;
+}
+
+export function claimsApprovalPayload(template: Pick<EditorTemplate, "rules" | "approvalEnabled" | "withdrawPolicy">) {
+  return {
+    ...sharedPayload(template.rules, template.approvalEnabled),
+    withdrawalPolicy: template.withdrawPolicy,
+  };
 }
 
 export function sharedPayload(rules?: Rules, enabled = true): Pick<ClaimsTemplateDocument, "approvalWorkflow" | "projectAdminEscalationEnabled" | "allLevelsSkippedAction" | "blockMessage"> {
@@ -917,7 +922,7 @@ export function ClaimsConfigPage({
     if (payout.payoutTrackingEnabled && !payout.payoutFinanceDesignationId) {
       errors.push("Select a V5 Finance designation for payout tracking.");
     }
-    const shared = { ...sharedPayload(activeTemplate.rules, activeTemplate.approvalEnabled), ...payout };
+    const shared = { ...claimsApprovalPayload(activeTemplate), ...payout };
     if (activeTemplate.rules) errors.push(...validateRules(activeTemplate.rules, payoutFinanceDesignationName));
     setFormErrors(errors);
     if (errors.length > 0) {

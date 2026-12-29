@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, Lock, RotateCcw } from "lucide-react";
-
-export type ClaimWithdrawPolicy =
-  | "NOT_ALLOWED"
-  | "UNTIL_FIRST_APPROVER_ACTS"
-  | "UNTIL_FINAL_MANAGER_APPROVAL"
-  | "UNTIL_V5_FINANCE_VALIDATES";
+import type { ClaimWithdrawPolicy } from "@/lib/api/claims-config-service";
 
 export interface ClaimsEmployeeActionsCardProps {
   withdrawPolicy: ClaimWithdrawPolicy;
@@ -17,9 +12,9 @@ export interface ClaimsEmployeeActionsCardProps {
 
 const WITHDRAW_OPTIONS: { value: ClaimWithdrawPolicy; label: string }[] = [
   { value: "NOT_ALLOWED", label: "Not allowed" },
-  { value: "UNTIL_FIRST_APPROVER_ACTS", label: "Until the first approver acts" },
+  { value: "UNTIL_FIRST_ACTION", label: "Until the first approver acts" },
   { value: "UNTIL_FINAL_MANAGER_APPROVAL", label: "Until final manager approval" },
-  { value: "UNTIL_V5_FINANCE_VALIDATES", label: "Until V5 Finance validates" },
+  { value: "UNTIL_FINANCE_VALIDATION", label: "Until V5 Finance validates" },
 ];
 
 export function ClaimsEmployeeActionsCard({

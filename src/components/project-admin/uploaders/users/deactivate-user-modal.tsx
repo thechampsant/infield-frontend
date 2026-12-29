@@ -84,6 +84,7 @@ export function DeactivateUserModal({
   const [includeDateOfLeaving, setIncludeDateOfLeaving] = useState(Boolean(dateOfExit));
   const blocked = impact?.canDeactivate === false;
   const blockingClaims = impact?.blockingClaims ?? [];
+  const blockedByClaims = impact?.code === "USER_HAS_OPEN_CLAIMS" || blockingClaims.length > 0;
   const validatedClaimsCount = impact?.validatedClaimsCount ?? 0;
   const waitingClaims = impact?.waitingClaims;
   const waitingGroups = waitingClaims?.groups ?? [];
@@ -94,10 +95,11 @@ export function DeactivateUserModal({
   const message = impact?.message || DEACTIVATE_FALLBACK_COPY;
   const showDateOfLeavingInput = includeDateOfLeaving || Boolean(dateOfExit);
 
-  const blockedHeadline =
+  const blockedHeadline = impact?.message || (
     blockingClaims.length > 0
       ? `${blockingClaims.length} ${blockingClaims.length === 1 ? "claim is" : "claims are"} still with an approver, the Project Admin or V5 Finance. Deactivation is blocked until each one is validated, rejected or withdrawn.`
-      : impact?.message || message;
+      : message
+  );
 
   const title = blocked
     ? userName
@@ -112,11 +114,11 @@ export function DeactivateUserModal({
       <button type="button" className="btn btn-secondary" onClick={onCancel}>
         Close
       </button>
-      {claimsHref ? (
+      {blockedByClaims && claimsHref ? (
         <Link href={claimsHref} className="btn btn-primary" onClick={onCancel}>
           View claims
         </Link>
-      ) : onViewClaims ? (
+      ) : blockedByClaims && onViewClaims ? (
         <button type="button" className="btn btn-primary" onClick={onViewClaims}>
           View claims
         </button>

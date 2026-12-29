@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historyAction, historyActor, managerDeadline, movementLabel } from "./inbox-claim-display";
+import { claimDeactivationNotice, historyAction, historyActor, managerDeadline, movementLabel } from "./inbox-claim-display";
 
 const row = {
   module: "claims", currentStatus: "Pending_Approval", currentLevel: 2,
@@ -33,5 +33,16 @@ describe("manager claim display", () => {
       expect(historyActor(action, "Sam")).toBe("System");
     }
     expect(historyActor("Approved", "Sam")).toBe("Sam");
+  });
+
+  it("shows the stored inactive chip and banner only while the expense claim is with L2", () => {
+    const moved = { ...row, moduleData: {
+      movedChipLabel: "L1 inactive",
+      movedBanner: "L1 was deactivated on 14 Dec. The claim moved to you without an L1 decision.",
+    } };
+    expect(claimDeactivationNotice(moved)).toEqual({ chip: "L1 inactive", message: moved.moduleData.movedBanner });
+    expect(claimDeactivationNotice({ ...moved, module: "visit" })).toBeUndefined();
+    expect(claimDeactivationNotice({ ...moved, currentStatus: "Approved" })).toBeUndefined();
+    expect(claimDeactivationNotice({ ...moved, moduleData: { ...moved.moduleData, pendingProjectAdminApproval: true } })).toBeUndefined();
   });
 });

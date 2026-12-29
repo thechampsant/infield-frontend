@@ -39,15 +39,19 @@ type Tab = "all" | "favorites";
 
 function ListingTabObserver({
   onTabChange,
+  onClaimsOnlyChange,
 }: {
   onTabChange: (tab: Tab) => void;
+  onClaimsOnlyChange: (claimsOnly: boolean) => void;
 }) {
   const searchParams = useSearchParams();
   const tab: Tab = searchParams.get("tab") === "favorites" ? "favorites" : "all";
+  const claimsOnly = searchParams.get("source") === "claims";
 
   useEffect(() => {
     onTabChange(tab);
-  }, [tab, onTabChange]);
+    onClaimsOnlyChange(claimsOnly);
+  }, [tab, claimsOnly, onTabChange, onClaimsOnlyChange]);
 
   return null;
 }
@@ -260,6 +264,7 @@ export function ReportListingPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("all");
+  const [claimsOnly, setClaimsOnly] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const pendingClones = useRef(new Set<string>());
   const [cloningIds, setCloningIds] = useState<string[]>([]);
@@ -295,9 +300,10 @@ export function ReportListingPage({
   }, [projectId]);
 
   const showClaimReports = useClaimTrackingAccess(projectId, user);
-  const visibleReports = reports.filter((r) => isReportVisibleToUser(r, user));
+  const visibleReports = reports.filter((report) => isReportVisibleToUser(report, user)
+    && (!claimsOnly || report.primarySource?.collectionName === "claims"));
   const additionalClaimReports = showClaimReports && activeTab === "all"
-    ? CLAIM_REPORT_KINDS.filter((kind) => !visibleReports.some(
+    ? CLAIM_REPORT_KINDS.filter((kind) => (!claimsOnly || kind === "claims") && !visibleReports.some(
         (report) => publishedClaimReportKind(report._id || report.id) === kind,
       ))
     : [];
@@ -309,12 +315,26 @@ export function ReportListingPage({
   const filteredReports =
     activeTab === "favorites" ? favoriteReports : visibleReports;
 
+  const onlyReport = claimsOnly && !loading && !error && activeTab === "all" && filteredReports.length === 1
+    ? filteredReports[0]
+    : undefined;
+  const onlyReportId = onlyReport?._id || onlyReport?.id;
+  useEffect(() => {
+    if (!onlyReportId) return;
+    const kind = publishedClaimReportKind(onlyReportId);
+    if (kind && showClaimReports === undefined) return;
+    router.replace(`${baseUrl}/${showClaimReports && kind ? kind : onlyReportId}`);
+  }, [baseUrl, onlyReportId, router, showClaimReports]);
+
   const handleTabSelect = useCallback(
     (tab: Tab) => {
       setActiveTab(tab);
-      router.replace(tab === "favorites" ? `${baseUrl}?tab=favorites` : baseUrl);
+      const query = new URLSearchParams();
+      if (tab === "favorites") query.set("tab", "favorites");
+      if (claimsOnly) query.set("source", "claims");
+      router.replace(query.size ? `${baseUrl}?${query}` : baseUrl);
     },
-    [router, baseUrl],
+    [router, baseUrl, claimsOnly],
   );
 
   const handleFavoriteToggle = useCallback(
@@ -393,7 +413,7 @@ export function ReportListingPage({
   return (
     <div className="mx-auto max-w-6xl">
       <Suspense fallback={null}>
-        <ListingTabObserver onTabChange={setActiveTab} />
+        <ListingTabObserver onTabChange={setActiveTab} onClaimsOnlyChange={setClaimsOnly} />
       </Suspense>
 
       {!reportsShell && (
@@ -481,6 +501,15 @@ export function ReportListingPage({
         </p>
       )}
 
+      {claimsOnly && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-[#0c1929]">Claims reports</h2>
+          <Link href={baseUrl} className="text-sm font-semibold text-[#1e5fa8] underline">
+            Show all reports
+          </Link>
+        </div>
+      )}
+
       {/* Content */}
       {additionalClaimReports.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-2">
@@ -510,7 +539,9 @@ export function ReportListingPage({
           <p className="text-sm text-[#3a5272]">
             {activeTab === "favorites"
               ? "No favorite reports yet."
-              : canManage
+              : claimsOnly
+                ? "No claims reports are available."
+                : canManage
                 ? "No reports found. Create your first report to get started."
                 : "No reports are currently assigned to your role."}
           </p>
