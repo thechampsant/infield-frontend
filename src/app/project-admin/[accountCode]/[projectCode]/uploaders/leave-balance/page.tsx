@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useCallback, useRef, useState } from "react";
 import { formatApiError } from "@/lib/api";
 import {
@@ -119,14 +120,16 @@ export default function LeaveBalanceUploadPage() {
             <button type="button" className="btn btn-secondary" onClick={handleTemplate}>
               ↓ Template
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {uploading ? "Uploading..." : "↑ Bulk Upload"}
-            </button>
+            <Allow edit="uploaders" action="BULK_UPLOAD" uploader="leave-balance" everyone>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploading ? "Uploading..." : "↑ Bulk Upload"}
+              </button>
+            </Allow>
             <input
               ref={fileInputRef}
               type="file"
@@ -140,14 +143,16 @@ export default function LeaveBalanceUploadPage() {
               kinds={["leave-balance"]}
               refreshToken={historyRefresh}
             />
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={handleExport}
-              disabled={masterExport.preparing}
-            >
-              {masterExport.preparing ? "Preparing Excel…" : "↓ Export Current"}
-            </button>
+            <Allow action="EXPORT" everyone>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleExport}
+                disabled={masterExport.preparing}
+              >
+                {masterExport.preparing ? "Preparing Excel…" : "↓ Export Current"}
+              </button>
+            </Allow>
           </div>
         )}
       </div>

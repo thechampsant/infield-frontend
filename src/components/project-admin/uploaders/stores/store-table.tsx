@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useState } from "react";
 import { Store, CheckCircle, XCircle } from "lucide-react";
 import {
@@ -295,22 +296,26 @@ export function StoreTable({
         minWidth={minWidth}
         toolbarRight={
           <>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onOpenUDFConfig}
-            >
-              ⚙ UDF Config
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={onExportFiltered}
-              disabled={exportPreparing}
-              title="Download the stores shown in the table, with the current filters and sort"
-            >
-              {exportPreparing ? "Preparing Excel…" : "↓ Export (filtered)"}
-            </button>
+            <Allow adminOnly>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenUDFConfig}
+              >
+                ⚙ UDF Config
+              </button>
+            </Allow>
+            <Allow action="EXPORT">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onExportFiltered}
+                disabled={exportPreparing}
+                title="Download the stores shown in the table, with the current filters and sort"
+              >
+                {exportPreparing ? "Preparing Excel…" : "↓ Export (filtered)"}
+              </button>
+            </Allow>
           </>
         }
       />

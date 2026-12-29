@@ -2,6 +2,8 @@
 
 import { Pencil, XCircle, CheckCircle, Clock } from "lucide-react";
 import type { Status } from "@/types/project-admin";
+import { Allow } from "@/components/auth/allow";
+import type { ControlNeed } from "@/lib/auth/sub-admin";
 
 interface ActionButtonsProps {
   status: Status;
@@ -26,6 +28,7 @@ interface ActionButtonsProps {
 
 export function ActionButtons({
   status,
+  entityType,
   onEdit,
   editLabel = "Edit",
   canDeactivate = true,
@@ -35,6 +38,11 @@ export function ActionButtons({
   onBeforeDeactivate,
   onReactivate,
 }: ActionButtonsProps) {
+  const statusNeed: ControlNeed = {
+    edit: "uploaders",
+    ...(entityType === "users" ? { action: "DEACTIVATE_USERS" as const } : {}),
+  };
+
   const handleDeactivate = async () => {
     if (onBeforeDeactivate) {
       if (!(await onBeforeDeactivate())) return;
@@ -52,16 +60,16 @@ export function ActionButtons({
 
   return (
     <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
-      {onEdit && <ActionBtn title={editLabel} onClick={onEdit}>
+      {onEdit && <ActionBtn title={editLabel} onClick={onEdit} need={{ edit: "uploaders" }}>
         <Pencil size={14} />
       </ActionBtn>}
 
       {status === "active" ? (
-        canDeactivate && <ActionBtn title="Deactivate" variant="danger" onClick={handleDeactivate}>
+        canDeactivate && <ActionBtn title="Deactivate" variant="danger" onClick={handleDeactivate} need={statusNeed}>
           <XCircle size={14} />
         </ActionBtn>
       ) : (
-        <ActionBtn title="Re-activate" variant="teal" onClick={handleReactivate}>
+        <ActionBtn title="Re-activate" variant="teal" onClick={handleReactivate} need={statusNeed}>
           <CheckCircle size={14} />
         </ActionBtn>
       )}
@@ -74,6 +82,17 @@ export function ActionButtons({
 }
 
 function ActionBtn({
+  need,
+  ...button
+}: Parameters<typeof PlainActionBtn>[0] & { need?: ControlNeed }) {
+  return (
+    <Allow {...need}>
+      <PlainActionBtn {...button} />
+    </Allow>
+  );
+}
+
+function PlainActionBtn({
   children,
   title,
   onClick,

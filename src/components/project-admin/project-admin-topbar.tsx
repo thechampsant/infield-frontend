@@ -27,6 +27,8 @@ import {
   subscribeReportTitleChanged,
 } from "@/lib/reports/report-nav-state";
 import { projectAdminBase } from "@/lib/nav/nav";
+import { useAuth } from "@/lib/auth/auth-context";
+import { subAdminPageAccess } from "@/lib/auth/sub-admin";
 import { cn } from "@/lib/utils/cn";
 import { copyTextToClipboard } from "@/lib/utils/copy-to-clipboard";
 import type { PaProfile } from "@/components/project-admin/project-admin-drawer";
@@ -55,6 +57,7 @@ function formatProfileDate(value?: string): string {
 }
 
 function titleCaseSegment(segment: string): string {
+  if (segment === "sub-admins") return "Sub-admins";
   return segment
     .split(/[-_]+/)
     .filter(Boolean)
@@ -199,6 +202,7 @@ export function ProjectAdminTopbar({
   onSignOut: () => void;
 }) {
   const pathname = usePathname() ?? "/";
+  const { user } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const portalReady = useSyncExternalStore(
     () => () => {},
@@ -318,13 +322,15 @@ export function ProjectAdminTopbar({
           </div>
 
           <div className="tb-right">
-            <Link
-              href={notificationsHref}
-              className={cn("tb-icon-btn", notifActive && "active-nav")}
-              aria-label="Notifications"
-            >
-              <Bell />
-            </Link>
+            {subAdminPageAccess(user, notificationsHref) === "NONE" ? null : (
+              <Link
+                href={notificationsHref}
+                className={cn("tb-icon-btn", notifActive && "active-nav")}
+                aria-label="Notifications"
+              >
+                <Bell />
+              </Link>
+            )}
 
             <button
               type="button"

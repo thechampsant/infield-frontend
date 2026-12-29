@@ -310,7 +310,7 @@ export interface ConnectBadgeState {
   isLoading: boolean;
 }
 
-export function useConnectBadge(projectId?: string) {
+export function useConnectBadge(projectId?: string, enabled = true) {
   const [badge, setBadge] = useState<ConnectBadgeState>({
     connectCount: 0,
     wallUnseenCount: 0,
@@ -321,6 +321,7 @@ export function useConnectBadge(projectId?: string) {
   });
 
   const fetchBadge = useCallback(async () => {
+    if (!enabled) return;
     try {
       const data = await connectBadgeService.getConnectBadge(projectId);
       if (data) {
@@ -336,13 +337,14 @@ export function useConnectBadge(projectId?: string) {
     } catch {
       setBadge((prev) => ({ ...prev, isLoading: false }));
     }
-  }, [projectId]);
+  }, [projectId, enabled]);
 
   useEffect(() => {
     fetchBadge();
   }, [fetchBadge]);
 
   useEffect(() => {
+    if (!enabled) return;
     connectSocketClient.connect();
 
     // 1. Overall Connect badge event: connect:badge_update
@@ -427,7 +429,7 @@ export function useConnectBadge(projectId?: string) {
       unsubRoom();
       unsubBadge();
     };
-  }, []);
+  }, [enabled]);
 
   const clearWallUnseen = useCallback(async () => {
     try {

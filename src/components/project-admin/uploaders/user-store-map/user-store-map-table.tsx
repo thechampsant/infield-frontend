@@ -1,5 +1,6 @@
 "use client";
 
+import { Allow } from "@/components/auth/allow";
 import { useState } from "react";
 import { Link2, Link2Off } from "lucide-react";
 import { AssignStoresModal } from "./assign-stores-modal";
@@ -247,14 +248,16 @@ export function UserStoreMapTable({
                 </div>
 
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setAssignUser(user)}
-                    style={{ fontSize: 11, whiteSpace: "nowrap" }}
-                  >
-                    {hasMapped ? "Edit" : "Assign"}
-                  </button>
+                  <Allow edit="uploaders" everyone>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setAssignUser(user)}
+                      style={{ fontSize: 11, whiteSpace: "nowrap" }}
+                    >
+                      {hasMapped ? "Edit" : "Assign"}
+                    </button>
+                  </Allow>
                 </div>
               </div>
             );

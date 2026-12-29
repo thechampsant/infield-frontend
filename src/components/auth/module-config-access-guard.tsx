@@ -9,6 +9,8 @@ import {
   firstAllowedAdminPath,
   hasAdminAccess,
 } from "@/lib/auth/permissions";
+import { subAdminPageAccess } from "@/lib/auth/sub-admin";
+import { NoAccess } from "./no-access";
 
 /**
  * Web-only: redirects away from setup/module routes the user is not granted.
@@ -27,7 +29,8 @@ export function ModuleConfigAccessGuard({
   const pathname = usePathname() ?? "";
   const { user, isLoading, refreshUser } = useAuth();
   const area = adminAccessAreaForPath(pathname);
-  const blocked = Boolean(area && !hasAdminAccess(user, area));
+  const subAdminPage = subAdminPageAccess(user, pathname);
+  const blocked = subAdminPage === null && Boolean(area && !hasAdminAccess(user, area));
 
   useEffect(() => {
     void refreshUser();
@@ -44,6 +47,26 @@ export function ModuleConfigAccessGuard({
 
   if (blocked) {
     return <InfieldSplash message="Redirecting" />;
+  }
+
+  if (subAdminPage === "NONE") {
+    const home = firstAllowedAdminPath(accountCode, projectCode, user);
+    return (
+      <NoAccess
+        backHref={subAdminPageAccess(user, home) === "NONE" ? undefined : home}
+      />
+    );
+  }
+
+  if (subAdminPage === "VIEW" && !/\/(reports|dashboards)(\/|$)/.test(pathname)) {
+    return (
+      <>
+        <div className="rbac-view-only" role="note">
+          <strong>View only.</strong> You can look at this page, but changes can&rsquo;t be saved.
+        </div>
+        {children}
+      </>
+    );
   }
 
   return <>{children}</>;

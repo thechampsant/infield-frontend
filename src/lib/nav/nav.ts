@@ -140,6 +140,8 @@ export function projectAdminDrawerNav(
     adminAccess?: Array<
       "uploaders" | "modules" | "web-modules" | "form-builder" | "reports" | "dashboards"
     >;
+    /** Super Admins, and Project Admins once it is on for the project. */
+    subAdmins?: boolean;
   },
 ): ProjectAdminDrawerItem[] {
   const base = projectAdminBase(accountCode, projectCode);
@@ -210,6 +212,9 @@ export function projectAdminDrawerNav(
       href: `${base}/dashboards`,
       icon: "layoutDashboard",
     });
+  }
+  if (options?.subAdmins) {
+    items.push({ label: "Sub-admins", href: `${base}/sub-admins`, icon: "users" });
   }
   return items;
 }

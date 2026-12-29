@@ -1,6 +1,7 @@
 import type { BackendUser } from "@/lib/api/types";
 import { authService } from "@/lib/api/auth-service";
 import { projectAdminLandingPath } from "@/lib/auth/permissions";
+import { isSubAdmin } from "@/lib/auth/sub-admin";
 
 /**
  * Maps a backend role to its landing route after login.
@@ -16,6 +17,8 @@ export function landingRouteForRole(role?: string): string {
     return "/account-admin/projects";
   if (normalized.includes("projectadmin")) return "/account-admin/projects";
   if (normalized.includes("manager")) return "/workspace";
+  // Only reached when their project could not be found.
+  if (normalized === "subadmin") return "/login";
 
   // Unknown role: default to super-admin console.
   return "/super-admin/accounts";
@@ -66,7 +69,7 @@ function enrichedLandingRouteForUser(user?: BackendUser | null): string | null {
   if (isSuperAdmin(user.role)) return "/super-admin/accounts";
   if (isWebPortalRestricted(user)) return "/login/password?restricted=web";
 
-  if (isProjectAdmin(user.role)) {
+  if (isProjectAdmin(user.role) || isSubAdmin(user)) {
     return projectAdminLandingRoute(user);
   }
 

@@ -50,7 +50,7 @@ export function normalizePaProfile(
     stringValue(raw.designation) ||
     stringValue(raw.designationName) ||
     stringValue(raw.jobTitle) ||
-    stringValue(raw.role);
+    (raw.role === "SUB_ADMIN" ? "Sub-admin" : stringValue(raw.role));
 
   const roleLabel = designation
     ? `${projectName} · ${designation}`
