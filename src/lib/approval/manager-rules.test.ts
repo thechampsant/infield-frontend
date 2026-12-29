@@ -5,7 +5,7 @@ import { apiClient } from "../api/api-client";
 import { claimsConfigService } from "../api/claims-config-service";
 import { normalizeVisitConfig } from "../api/visit-config-service";
 import { visitApprovalWorkflowForSave } from "@/components/visit-config/visit-config-page";
-import { sharedPayload, toEditorTemplate } from "@/components/claims-config/claims-config-page";
+import { claimsApprovalPayload, sharedPayload, toEditorTemplate } from "@/components/claims-config/claims-config-page";
 import { emptyRejectionReasons } from "./rejection-reasons";
 import { coverage } from "@/components/approval/manager-coverage";
 afterEach(() => vi.restoreAllMocks());
@@ -208,6 +208,33 @@ describe("manager editor", () => {
     expect(html).toMatch(/<option[^>]+value="V5_FINANCE"[^>]*disabled/);
     expect(html).toMatch(/<option[^>]+value="PROJECT_ADMIN"[^>]*disabled/);
   });
+  it.each(["NOT_ALLOWED", "UNTIL_FIRST_ACTION", "UNTIL_FINAL_MANAGER_APPROVAL", "UNTIL_FINANCE_VALIDATION"] as const)(
+    "saves and reloads %s for templates and direct configurations",
+    async withdrawalPolicy => {
+      const editor = { ...toEditorTemplate(null), withdrawPolicy: withdrawalPolicy };
+      const body = claimsApprovalPayload(editor);
+      const post = vi.spyOn(apiClient, "post").mockResolvedValue({ ...body, _id: "saved" });
+      const patch = vi.spyOn(apiClient, "patch").mockResolvedValue({ ...body, _id: "template" });
+      await claimsConfigService.createTemplate({ ...body, projectId: "p", templateName: "Travel", applicableDesignations: ["d"] });
+      await claimsConfigService.updateTemplate("p", "template", body);
+      const direct = await claimsConfigService.createDirectConfig({ ...body, projectId: "p", designationId: "d", isModuleEnabled: true });
+      expect(direct.withdrawalPolicy).toBe(withdrawalPolicy);
+      for (const [, payload] of [...post.mock.calls, ...patch.mock.calls]) {
+        expect(payload).toMatchObject({ withdrawalPolicy });
+        expect(payload).not.toHaveProperty("withdrawPolicy");
+      }
+      vi.spyOn(apiClient, "get").mockResolvedValue([
+        { _id: "template", isTemplate: true, ...body },
+        { _id: "direct", isTemplate: false, designationId: "d", ...body },
+        { _id: "legacy" },
+      ]);
+      const [template, config, legacy] = (await claimsConfigService.listAllConfigs("p")).map(toEditorTemplate);
+      expect(template.withdrawPolicy).toBe(withdrawalPolicy);
+      expect(config.withdrawPolicy).toBe(withdrawalPolicy);
+      expect(legacy.withdrawPolicy).toBe("NOT_ALLOWED");
+      expect(claimsApprovalPayload({ ...legacy, withdrawPolicy: withdrawalPolicy })).toEqual({ withdrawalPolicy });
+    },
+  );
   it("does not send a manager workflow to legacy configuration saves", async () => {
     const post = vi.spyOn(apiClient, "post").mockResolvedValue({});
     const patch = vi.spyOn(apiClient, "patch").mockResolvedValue({});
