@@ -1,0 +1,74 @@
+.lab {
+  min-height: 100vh; padding: 38px 24px 80px; background: #f2f5f9; color: #142d44; color-scheme: light;
+  font: 14px/1.5 var(--font-geist-sans), system-ui, sans-serif;
+}
+.container { max-width: 1150px; margin: auto; }
+.head, .between, .account, .actions, .eyebrow, .banner, .history { display: flex; align-items: center; gap: 10px; }
+.head, .between { justify-content: space-between; flex-wrap: wrap; }
+.head { margin-bottom: 22px; }
+.eyebrow { color: #12645f; font-size: 12px; letter-spacing: .12em; font-weight: 700; }
+.lab h1 { font-size: clamp(28px,4vw,38px); line-height: 1.2; margin: 9px 0; letter-spacing: -.04em; font-weight: 700; }
+.lab h2 { font-size: 21px; font-weight: 650; letter-spacing: -.035em; }
+.lab h3 { font-weight: 650; font-size: 16px; margin: 22px 0 8px; }
+.lab p, .lab small, .feedback { color: #52677d; overflow-wrap: anywhere; }
+.lab small { font-size: 12px; }
+.lab p { margin: 4px 0 12px; }
+.lab strong, .lab small { display: block; }
+.lab button, .lab summary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-weight: 600; cursor: pointer; }
+.lab button { border-radius: 9px; border: 1px solid transparent; padding: 9px 14px; min-height: 38px; }
+.lab button:hover:not(:disabled) { filter: brightness(.95); }
+.lab button:disabled { opacity: .46; cursor: default; }
+.lab :focus-visible { outline: 3px solid #559de1; outline-offset: 2px; }
+.lab .light { color: #25425f; background: white; border-color: #d6deea; }
+.primary { color: white; background: #11665c; }
+.lab .danger { color: #ac3636; background: #fff4f2; border-color: #f1c6c1; }
+.lab .link { color: #1565a9; padding: 4px 0; }
+.banner, .error { border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+.banner { color: #7a5017; background: #fff8e9; border: 1px solid #f1e1c1; }
+.banner strong { display: inline; }
+.banner svg { flex-shrink: 0; }
+.lab [role=alert] { color: #a12f33; }
+.error { background: #fff1f1; }
+.accounts, .grid { display: grid; gap: 16px; }
+.accounts { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+.account, .panel, .dialog { border: 1px solid #dce4ed; border-radius: 16px; background: white; box-shadow: 0 3px 8px #173e6006; }
+.account { padding: 16px; }
+.account button, .actions .light { padding: 7px 10px; font-size: 13px; }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.badge { background: #e8f0fc; color: #285789; display: grid; place-items: center; border-radius: 50%; width: 40px; height: 40px; flex-shrink: 0; font-weight: bold; }
+.account:first-child .badge { color: #17695e; background: #def3ee; }
+.panel, .dialog { padding: 24px; min-width: 0; }
+.feedback { margin: 16px 2px; font-size: 13px; }
+.empty { text-align: center; padding: 46px 24px; max-width: 420px; margin: auto; }
+.empty svg { margin: auto; color: #597ea1; }
+.route { margin: 12px 0; padding: 13px 16px; background: #f4f8fd; border-radius: 11px; }
+.route div { padding: 4px 0; }
+.route b { color: #23659e; margin-right: 10px; }
+.status { padding: 5px 12px; color: #135784; background: #e6f3ff; border-radius: 15px; }
+.lab label { display: block; font-weight: 600; margin: 14px 0; }
+.lab input, .lab select, .lab textarea { width: 100%; background: white; display: block; padding: 10px 12px; border: 1px solid #c9d6e1; border-radius: 8px; margin-top: 5px; font: inherit; font-weight: 400; }
+.lab fieldset { min-width: 0; }
+.lab fieldset button { margin: 4px 6px 4px 0; }
+.lab details { margin-top: 12px; }
+.lab summary { color: #266899; font-size: 13px; }
+.lab pre { font-size: 12px; color: #e2f4ff; background: #13293f; padding: 14px; max-height: 340px; overflow: auto; border-radius: 10px; margin: 10px 0; }
+.row { border-top: 1px solid #e3e8ef; padding: 14px 0; }
+.row p { margin: 7px 0; }
+.row small { font-family: var(--font-geist-mono),monospace; }
+.history { flex-wrap: wrap; border-left: 3px solid #338477; padding: 6px 12px; margin-top: 4px; }
+.history small { margin-left: auto; }
+.overlay { background: #0e243e80; position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; z-index: 1000; }
+.dialog { width: min(100%,450px); max-height: 95vh; overflow: auto; }
+.dialog .link { margin-top: 8px; }
+@media(max-width: 900px) {
+  .accounts { grid-template-columns: 1fr; gap: 8px; }
+  .account { padding: 10px 14px; }
+}
+@media(max-width: 720px) {
+  .lab { padding: 22px 14px 48px; }
+  .grid { grid-template-columns: minmax(0,1fr); }
+  .panel { padding: 17px; }
+  .empty { padding: 26px 0; }
+  .actions { flex-wrap: wrap; }
+}

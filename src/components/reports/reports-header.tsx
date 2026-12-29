@@ -15,7 +15,8 @@ export interface ReportsHeaderProps {
   title: string;
   statusBadge?: "draft" | "published" | null;
   backHref?: string | null;
-  activeTab: "all" | "favorites" | "new" | "view" | "edit";
+  activeTab: "all" | "favorites" | "new" | "view" | "edit" | "custom";
+  customEnabled?: boolean;
   activeReportLabel?: string;
   counts?: ReportsHeaderTabCounts | null;
   canManage?: boolean;
@@ -30,6 +31,7 @@ export function ReportsHeader({
   statusBadge,
   backHref,
   activeTab,
+  customEnabled,
   activeReportLabel,
   counts,
   canManage = true,
@@ -157,6 +159,14 @@ export function ReportsHeader({
             >
               <Plus className="h-3.5 w-3.5" />
               <span>New Report</span>
+            </Link>
+          )}
+
+          {customEnabled && (
+            <Link href={`${baseUrl}/custom`} className={`inline-flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs transition whitespace-nowrap ${activeTab === "custom" ? "border-[#1e5fa8] font-bold text-[#1e5fa8]" : "border-transparent font-semibold text-[#3a5272] hover:text-[#1e5fa8]"}`}>
+              <FileText className="h-3.5 w-3.5" />
+              <span>Custom Reports</span>
+              <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (activeTab === "custom" ? "bg-[#dbeafe] text-[#1e5fa8]" : "bg-[#f0f4f8] text-[#3a5272]")}>1</span>
             </Link>
           )}
 

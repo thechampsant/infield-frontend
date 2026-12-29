@@ -2,10 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_CONFIG_FORM,
   docToForm,
+  isBlockedEmployeeCode,
+  isValidHoursAfterCheckIn,
+  parseEmployeeCodes,
+  randomAlertExample,
   formToDto,
   normalizeTakeOver,
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
+  weekOffLimitError,
+  weeklyOffNeedsBypass,
   type AttendanceConfigDoc,
   type AttendanceConfigForm,
   type AttendanceTypeForm,
@@ -333,5 +339,138 @@ describe("random attendance repeat alerts", () => {
       "Only 3 alerts fit in a 15-minute window at 5-minute gaps. Lower the count or the gap, or increase the response window.",
     );
     expect(repeatAlertsDontFitMessage(1, 5, 10)).toContain("Only 1 alert fit");
+  });
+});
+
+describe("week-off rules (INF2-3196)", () => {
+  const rules = { weekStartDay: "Sunday", isAutoApplyEnabled: true, limitPeriod: "Weekly", maxWeekOffs: 1 };
+  const doc = (leaveModule?: unknown) => ({ _id: "c1", leaveModule } as unknown as AttendanceConfigDoc);
+
+  it("sends nothing new for a project that does not use the rules", () => {
+    expect(formToDto(docToForm(doc({ autoWeekOff: true }))).leaveModule).toEqual({ autoWeekOff: true });
+    expect(formToDto(DEFAULT_CONFIG_FORM).leaveModule).toEqual({ autoWeekOff: false });
+  });
+
+  it("round-trips saved rules", () => {
+    expect(formToDto(docToForm(doc({ autoWeekOff: false, weekOffRules: rules }))).leaveModule)
+      .toEqual({ autoWeekOff: false, weekOffRules: rules });
+  });
+
+  it("sends the rules once an admin changes any of them", () => {
+    for (const change of [
+      { weekStartDay: "Monday" },
+      { weekOffAutoApplyEnabled: true },
+      { weekOffLimitPeriod: "Monthly", weekOffMax: 4 },
+    ] as Partial<AttendanceConfigForm>[]) {
+      expect(formToDto({ ...DEFAULT_CONFIG_FORM, ...change }).leaveModule?.weekOffRules).toBeDefined();
+    }
+  });
+
+  it("sends switched-off rules when some are stored, because the backend keeps omitted ones", () => {
+    const form = {
+      ...docToForm(doc({ autoWeekOff: false, weekOffRules: rules })),
+      weekOffAutoApplyEnabled: false,
+      weekOffLimitPeriod: "None" as const,
+    };
+    expect(formToDto(form).leaveModule?.weekOffRules)
+      .toEqual({ weekStartDay: "Sunday", isAutoApplyEnabled: false, limitPeriod: "None" });
+  });
+
+  it("checks the limit only when one is set", () => {
+    expect(weekOffLimitError({ weekOffLimitPeriod: "None", weekOffMax: 0 })).toBeUndefined();
+    expect(weekOffLimitError({ weekOffLimitPeriod: "Weekly", weekOffMax: 7 })).toBeUndefined();
+    expect(weekOffLimitError({ weekOffLimitPeriod: "Monthly", weekOffMax: 8 })).toBeUndefined();
+    for (const weekOffMax of [0, 1.5, 8]) {
+      expect(weekOffLimitError({ weekOffLimitPeriod: "Weekly", weekOffMax })).toBe("Enter a whole number from 1 to 7.");
+    }
+  });
+
+  it("flags Weekly Off without Bypass only when week-offs can be recorded", () => {
+    const form = (type: Partial<AttendanceTypeForm>, rest: Partial<AttendanceConfigForm> = {}) => ({
+      ...DEFAULT_CONFIG_FORM,
+      ...rest,
+      types: DEFAULT_CONFIG_FORM.types.map((t) => (t.name === "Weekly Off" ? { ...t, ...type } : t)),
+    });
+    expect(weeklyOffNeedsBypass(DEFAULT_CONFIG_FORM)).toBe(false);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false }))).toBe(true);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false, active: false }))).toBe(false);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false, active: false }, { weekOffAutoApplyEnabled: true }))).toBe(true);
+    expect(weeklyOffNeedsBypass(form({ isBypassed: false, active: false }, { autoWeekOffEnabled: true }))).toBe(true);
+    expect(weeklyOffNeedsBypass({ ...DEFAULT_CONFIG_FORM, types: [] })).toBe(false);
+  });
+});
+
+/** INF2-3203 — grooming checks chosen per project. */
+describe("grooming checks mapping", () => {
+  const doc = (complianceChecks?: string[]) =>
+    ({ _id: "c1", attendanceTypes: [], imageRecognition: { isEnabled: true, complianceChecks } }) as unknown as AttendanceConfigDoc;
+
+  it("round-trips the saved checks", () => {
+    const form = docToForm(doc(["hair", "logo", "beard", "shoes"]));
+    expect(form.groomingResultEnabled).toBe(true);
+    expect(formToDto(form).imageRecognition).toEqual({
+      isEnabled: true,
+      complianceChecks: ["hair", "logo", "beard", "shoes"],
+    });
+  });
+
+  it("stays off when nothing is saved, and suggests every check except the logo", () => {
+    for (const saved of [undefined, []]) {
+      const form = docToForm(doc(saved));
+      expect(form.groomingResultEnabled).toBe(false);
+      expect(form.groomingChecks).toEqual(["hair", "beard", "shoes"]);
+      expect(formToDto(form).imageRecognition.complianceChecks).toEqual([]);
+    }
+  });
+});
+
+describe("random attendance timing and selected employees", () => {
+  const doc = (randomAttendance: object) => ({ randomAttendance }) as unknown as AttendanceConfigDoc;
+
+  it("reads a config saved before these settings as fixed times for everyone", () => {
+    const form = docToForm(doc({ isEnabled: true, fromTime: "09:00", tillTime: "17:00", maxNotificationsPerDay: 3 }));
+    expect(form.randomAttendanceTiming).toBe("FIXED_WINDOW");
+    expect(form.randomAttendanceAudience).toBe("ALL");
+    const dto = formToDto(form).randomAttendance;
+    expect(dto).toMatchObject({
+      timing: "FIXED_WINDOW", audience: "ALL", fromTime: "09:00", tillTime: "17:00", maxNotificationsPerDay: 3,
+    });
+    expect(dto).not.toHaveProperty("employeeCodes");
+  });
+
+  it("round-trips after check-in for selected employees, once a day", () => {
+    const form = docToForm(doc({
+      isEnabled: true, timing: "AFTER_CHECK_IN", hoursAfterCheckIn: 6, audience: "SELECTED",
+      employeeCodes: ["E1", "E2"], maxNotificationsPerDay: 5,
+    }));
+    expect(form.randomAttendanceEmployeeCodes).toBe("E1\nE2");
+    expect(formToDto(form).randomAttendance).toMatchObject({
+      timing: "AFTER_CHECK_IN", hoursAfterCheckIn: 6, audience: "SELECTED", employeeCodes: ["E1", "E2"], maxNotificationsPerDay: 1,
+    });
+  });
+
+  it("leaves the new settings out while random attendance is off", () => {
+    const dto = formToDto(docToForm(doc({ isEnabled: false, audience: "SELECTED", employeeCodes: ["E1"] }))).randomAttendance;
+    for (const field of ["timing", "hoursAfterCheckIn", "audience", "employeeCodes"]) expect(dto).not.toHaveProperty(field);
+  });
+
+  it("parses codes pasted from Excel or typed with commas, without repeats", () => {
+    expect(parseEmployeeCodes("E1\r\n e2 ,E3;;\tE1\n\nE2")).toEqual(["E1", "e2", "E3"]);
+    expect(parseEmployeeCodes(" \n, ")).toEqual([]);
+  });
+
+  it("blocks new bad codes but not ones already saved", () => {
+    const row = { employeeCode: "E1", name: null, designation: null, status: "INACTIVE" as const };
+    expect(isBlockedEmployeeCode(row, [])).toBe(true);
+    expect(isBlockedEmployeeCode(row, ["e1"])).toBe(false);
+    expect(isBlockedEmployeeCode({ ...row, status: "OK" }, [])).toBe(false);
+  });
+
+  it("shows the alert and respond-by time for a check-in", () => {
+    expect(randomAlertExample("10:00", 4, 15)).toEqual({ alertAt: "2:00 pm", respondBy: "2:15 pm" });
+    expect(randomAlertExample("21:50", 2, 15)).toEqual({ alertAt: "11:50 pm", respondBy: "12:05 am next day" });
+    expect(randomAlertExample("10:00", 0, 15)).toBeNull();
+    expect(randomAlertExample("", 4, 15)).toBeNull();
+    expect([1, 12, 0, 13, 2.5].map(isValidHoursAfterCheckIn)).toEqual([true, true, false, false, false]);
   });
 });

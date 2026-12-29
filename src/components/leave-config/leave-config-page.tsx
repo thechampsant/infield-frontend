@@ -64,6 +64,8 @@ import { validateRejectionReasons } from "@/lib/approval/rejection-reasons";
 import { LeavePolicyAutoApprovalEditor } from "./leave-policy-auto-approval-editor";
 import type { LeavePolicyAutoApprovalInput } from "@/lib/api/leave-config-service";
 import { SectionHeader, ToggleRow } from "./leave-config-controls";
+import { LeaveExpiryEditor } from "./leave-expiry-editor";
+import { leaveCycleExpiryErrors } from "@/lib/leave/leave-cycle-expiry";
 import { ApiError } from "@/lib/api/api-client";
 import { approvalWindowValidationError, configuredApprovalWindowMode, type ApprovalWindowSettings } from "@/lib/api/approval-window";
 
@@ -361,6 +363,9 @@ function validateConfig(config: LeaveConfigDocument): string[] {
       }
       if (leaveType.creditRule.type === "FixedDateOfMonth" && !dayInRange(leaveType.creditRule.fixedDate)) {
         errors.push(`${typeLabel}: fixed credit date must be between 1 and 31.`);
+      }
+      for (const message of leaveCycleExpiryErrors(leaveType)) {
+        errors.push(`${typeLabel}: ${message}`);
       }
       if (leaveType.approvalWorkflow.levels.length > 10) {
         errors.push(`${typeLabel}: approval workflow can have at most 10 levels.`);
@@ -2625,51 +2630,8 @@ function LeaveTypeEditor({
       </section>
 
       <section className="leave-section">
-        <SectionHeader title="5. Carry Forward" description="Year-end balance treatment." />
-        <div className="leave-setting-list">
-          <ToggleRow
-            title="Carry Forward Allowed"
-            checked={leaveType.carryForwardRule.isAllowed}
-            onChange={(checked) =>
-              patch({
-                carryForwardRule: { ...leaveType.carryForwardRule, isAllowed: checked },
-              })
-            }
-          />
-          {leaveType.carryForwardRule.isAllowed && (
-            <>
-              <label className="leave-field compact">
-                <span>Maximum Carry Forward Days</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={365}
-                  value={leaveType.carryForwardRule.maxDays}
-                  onChange={(event) =>
-                    patch({
-                      carryForwardRule: {
-                        ...leaveType.carryForwardRule,
-                        maxDays: Number(event.target.value),
-                      },
-                    })
-                  }
-                />
-              </label>
-              <ToggleRow
-                title="Expires at Year End"
-                checked={leaveType.carryForwardRule.expiresAtYearEnd}
-                onChange={(checked) =>
-                  patch({
-                    carryForwardRule: {
-                      ...leaveType.carryForwardRule,
-                      expiresAtYearEnd: checked,
-                    },
-                  })
-                }
-              />
-            </>
-          )}
-        </div>
+        <SectionHeader title="5. Carry Forward & Expiry" description="What happens to leave that is not used." />
+        <LeaveExpiryEditor leaveType={leaveType} onChange={(carryForwardRule) => patch({ carryForwardRule })} />
       </section>
 
       {otherLeaveTypes.length > 0 && (
