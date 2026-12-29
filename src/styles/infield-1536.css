@@ -852,6 +852,15 @@
   font-size: 11px;
   color: var(--color-text-secondary);
 }
+.att-config-page .warning-banner {
+  padding: 10px 14px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-primary);
+}
 .att-config-page .weekoff-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

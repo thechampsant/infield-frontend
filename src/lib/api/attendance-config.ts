@@ -824,6 +824,20 @@ function weekOffRulesToDto(form: AttendanceConfigForm): Pick<LeaveModuleConfigDt
   };
 }
 
+export const WEEKLY_OFF_TYPE = "Weekly Off";
+
+/**
+ * True when week-offs can be recorded but Weekly Off is not bypassed, so they are saved as check-ins.
+ * Automatic week-offs are recorded even when the type is inactive.
+ */
+export function weeklyOffNeedsBypass(
+  form: Pick<AttendanceConfigForm, "types" | "weekOffAutoApplyEnabled" | "autoWeekOffEnabled">,
+): boolean {
+  const type = form.types.find((t) => t.name.trim() === WEEKLY_OFF_TYPE);
+  if (!type || type.isBypassed) return false;
+  return type.active || form.weekOffAutoApplyEnabled || form.autoWeekOffEnabled;
+}
+
 /** Error text for the week-off limit, or undefined when it is valid or not used. */
 export function weekOffLimitError(
   form: Pick<AttendanceConfigForm, "weekOffLimitPeriod" | "weekOffMax">,
