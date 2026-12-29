@@ -70,6 +70,8 @@ export function leaveCycleExpiryErrors(leaveType: LeaveTypeConfig): string[] {
   }
   if (creditDay === undefined) {
     errors.push("expiry at month end needs a Credit Rule that credits leave every month in section 3.");
+  } else if (!isDay(creditDay)) {
+    errors.push("Fixed Credit Date in section 3 must be a whole number from 1 to 31.");
   }
   if (!cycleIsValid) {
     errors.push("the attendance cycle in section 2 must start the day after it ends.");
@@ -82,7 +84,7 @@ export function leaveCycleExpiryErrors(leaveType: LeaveTypeConfig): string[] {
   } else if (
     cycleIsValid &&
     isDay(creditDay) &&
-    (daysAfterCycleEnd(leaveType, creditDay) || 31) <= daysAfterCycleEnd(leaveType, cutoffDay)
+    daysAfterCycleEnd(leaveType, creditDay) <= daysAfterCycleEnd(leaveType, cutoffDay)
   ) {
     errors.push(
       `last day to apply and approve must be on or after the cycle ends (${ordinal(endDay)}) and before the credit day (${ordinal(creditDay)}).`,

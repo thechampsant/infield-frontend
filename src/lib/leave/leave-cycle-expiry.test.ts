@@ -67,6 +67,11 @@ describe("month-end expiry checks", () => {
   it.each([
     [{ entitlementType: "Annual" }, /Monthly in section 3/],
     [{ creditRule: { type: "LeaveYearStart" } }, /credits leave every month/],
+    [{ creditRule: { type: "FixedDateOfMonth", fixedDate: 0 } }, /Fixed Credit Date/],
+    [{ creditRule: { type: "FixedDateOfMonth", fixedDate: 32 } }, /Fixed Credit Date/],
+    [{ creditRule: { type: "FixedDateOfMonth", fixedDate: 2.5 } }, /Fixed Credit Date/],
+    [{ creditRule: { type: "FixedDateOfMonth", fixedDate: 22 } }, /before the credit day \(22nd\)/],
+    [{ creditRule: { type: "FixedDateOfMonth", fixedDate: 22 }, ...cutoff(22) }, /before the credit day \(22nd\)/],
     [{ attendanceCycle: { startDay: 21, endDay: 22 } }, /start the day after it ends/],
     [{ applicationRules: { applicationClosingDate: { isEnabled: true, day: 24 } } }, /Application Closing Date/],
     [cutoff(undefined), /whole number/],
