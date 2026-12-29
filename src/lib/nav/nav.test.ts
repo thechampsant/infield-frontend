@@ -62,4 +62,35 @@ describe("projectAdminDrawerNav", () => {
     expect(labels({ adminAccess: ["reports"] })).not.toContain("Sub-admins");
     expect(labels({ adminAccess: ["reports"], subAdmins: true })).toContain("Sub-admins");
   });
+
+  it("adds Custom Reports as the fourth Reports child when available", () => {
+    const reports = projectAdminDrawerNav("ACC", "PRJ", {
+      adminAccess: ["reports"],
+      customReportsEnabled: true,
+    }).find((item) => item.label === "Reports");
+
+    expect(reports?.children?.map((c) => c.key)).toEqual([
+      "all-reports", "favorites", "new-report", "custom-reports",
+    ]);
+    expect(reports?.children?.[3]).toEqual({
+      key: "custom-reports",
+      label: "Custom Reports",
+      href: "/project-admin/ACC/PRJ/reports/custom",
+      icon: "fileText",
+    });
+  });
+
+  it("allows the read-only custom report without granting report creation", () => {
+    const reports = projectAdminDrawerNav("ACC", "PRJ", {
+      adminAccess: ["reports"], canManageReports: false, customReportsEnabled: true,
+    }).find((item) => item.label === "Reports");
+    expect(reports?.children?.map((c) => c.key)).toEqual(["all-reports", "favorites", "custom-reports"]);
+  });
+
+  it("does not expose Custom Reports without Reports access", () => {
+    const items = projectAdminDrawerNav("ACC", "PRJ", {
+      adminAccess: ["dashboards"], customReportsEnabled: true,
+    });
+    expect(items.some((item) => item.label === "Reports")).toBe(false);
+  });
 });
