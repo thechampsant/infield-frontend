@@ -10,24 +10,35 @@ import type {
   PhotoSource,
   RegWindowType,
   RegularizationAutoAction,
+  RandomAttendanceAudience,
+  RandomAttendanceTiming,
   RegularizationReasonOptionForm,
   ShiftAssignmentMode,
+  WeekDay,
+  WeekOffLimitPeriod,
 } from "@/lib/api/attendance-config";
 import {
   DEFAULT_MISSED_RANDOM_ATTENDANCE_REASON_OPTIONS,
   DEFAULT_RANDOM_ATTENDANCE_EXPIRED_MESSAGE,
   DEFAULT_REGULARIZATION_REASON_OPTIONS,
+  GROOMING_CHECKS,
   REGULARIZATION_AUTO_ACTION_MAX_DAYS,
   normalizeTakeOver,
   attendanceConfigService,
+  randomAlertsPerDay,
   randomRepeatAlertSchedule,
   repeatAlertsDontFitMessage,
+  WEEKLY_OFF_TYPE,
+  WEEK_DAYS,
+  weekOffLimitError,
+  weeklyOffNeedsBypass,
 } from "@/lib/api/attendance-config";
 import { designationService, type Designation } from "@/lib/api/designation-service";
 import { ResubmissionAttemptsField } from "@/components/approval/resubmission-attempts-field";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
 import { ApprovalWindowEditor } from "@/components/approval/approval-window-editor";
 import { MonthlyApprovalHierarchy } from "@/components/approval/monthly-approval-hierarchy";
+import { AfterCheckInSettings, SelectedEmployeesSettings } from "./random-attendance-targeting";
 import { configuredApprovalWindowMode } from "@/lib/api/approval-window";
 
 type ChangeFn = <K extends keyof AttendanceConfigForm>(
@@ -477,41 +488,60 @@ export function AttendanceConfigEdit({
             </div>
           ) : (
             <>
+              <FormGroup label="When the alert goes out" required>
+                <RadioPillGroup
+                  name="random-attendance-timing"
+                  options={[
+                    { label: "Between fixed times", value: "FIXED_WINDOW" },
+                    { label: "After check-in", value: "AFTER_CHECK_IN" },
+                  ]}
+                  value={form.randomAttendanceTiming}
+                  onChange={(v) => onChange("randomAttendanceTiming", v as RandomAttendanceTiming)}
+                />
+              </FormGroup>
+              {form.randomAttendanceTiming === "AFTER_CHECK_IN" ? (
+                <AfterCheckInSettings form={form} errors={errors} onChange={onChange} />
+              ) : (
+                <>
+                  <div className="form-row-2">
+                    <FormGroup label="From time" required>
+                      <input
+                        type="time"
+                        className="form-input"
+                        value={form.randomAttendanceFromTime}
+                        onChange={(e) => onChange("randomAttendanceFromTime", e.target.value)}
+                      />
+                    </FormGroup>
+                    <FormGroup label="Till time" required>
+                      <input
+                        type="time"
+                        className="form-input"
+                        value={form.randomAttendanceTillTime}
+                        onChange={(e) => onChange("randomAttendanceTillTime", e.target.value)}
+                      />
+                    </FormGroup>
+                  </div>
+                  <FieldError message={errors.randomAttendanceTimeWindow} />
+                </>
+              )}
               <div className="form-row-2">
-                <FormGroup label="From time" required>
-                  <input
-                    type="time"
-                    className="form-input"
-                    value={form.randomAttendanceFromTime}
-                    onChange={(e) => onChange("randomAttendanceFromTime", e.target.value)}
-                  />
-                </FormGroup>
-                <FormGroup label="Till time" required>
-                  <input
-                    type="time"
-                    className="form-input"
-                    value={form.randomAttendanceTillTime}
-                    onChange={(e) => onChange("randomAttendanceTillTime", e.target.value)}
-                  />
-                </FormGroup>
-              </div>
-              <FieldError message={errors.randomAttendanceTimeWindow} />
-              <div className="form-row-2">
-                <FormGroup label="Max notifications per day" required>
-                  <input
-                    type="number"
-                    className="form-input"
-                    min={1}
-                    max={10}
-                    value={form.randomAttendanceMaxNotificationsPerDay}
-                    onChange={(e) =>
-                      onChange(
-                        "randomAttendanceMaxNotificationsPerDay",
-                        numberValue(e.target.value),
-                      )
-                    }
-                  />
-                </FormGroup>
+                {form.randomAttendanceTiming === "FIXED_WINDOW" && (
+                  <FormGroup label="Max notifications per day" required>
+                    <input
+                      type="number"
+                      className="form-input"
+                      min={1}
+                      max={10}
+                      value={form.randomAttendanceMaxNotificationsPerDay}
+                      onChange={(e) =>
+                        onChange(
+                          "randomAttendanceMaxNotificationsPerDay",
+                          numberValue(e.target.value),
+                        )
+                      }
+                    />
+                  </FormGroup>
+                )}
                 <FormGroup label="Response window minutes" required>
                   <input
                     type="number"
@@ -531,6 +561,20 @@ export function AttendanceConfigEdit({
               <FieldError message={errors.randomAttendanceMaxNotificationsPerDay} />
               <FieldError message={errors.randomAttendanceResponseWindowMinutes} />
               <RepeatAlertSettings form={form} errors={errors} onChange={onChange} />
+              <FormGroup label="Who gets the alert" required>
+                <RadioPillGroup
+                  name="random-attendance-audience"
+                  options={[
+                    { label: "Everyone in this configuration", value: "ALL" },
+                    { label: "Selected employees", value: "SELECTED" },
+                  ]}
+                  value={form.randomAttendanceAudience}
+                  onChange={(v) => onChange("randomAttendanceAudience", v as RandomAttendanceAudience)}
+                />
+              </FormGroup>
+              {form.randomAttendanceAudience === "SELECTED" && (
+                <SelectedEmployeesSettings form={form} errors={errors} onChange={onChange} projectId={projectId} />
+              )}
               <FormGroup label="Expired window message">
                 <textarea
                   className="form-input"
@@ -689,6 +733,47 @@ export function AttendanceConfigEdit({
                 Mobile calls the backend IR endpoint before check-in. Reports store
                 the summary on attendance and detailed analysis in Vision Analysis.
               </div>
+              <SettingRow
+                label="Show Pass/Fail result for grooming"
+                hint="Employees see the result after taking their photos, and managers see their team's results in Overview. A failed result does not stop check-in."
+                checked={form.groomingResultEnabled}
+                onChange={(v) => onChange("groomingResultEnabled", v)}
+              />
+              {form.groomingResultEnabled && (
+                <FormGroup label="Checks that must pass" required>
+                  <div className="att-designation-grid">
+                    {GROOMING_CHECKS.map(({ value, label, passesWhen }) => {
+                      const selected = form.groomingChecks.includes(value);
+                      return (
+                        <label
+                          key={value}
+                          className={`att-designation-option${selected ? " selected" : ""}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() =>
+                              onChange(
+                                "groomingChecks",
+                                GROOMING_CHECKS.map((check) => check.value).filter((check) =>
+                                  check === value ? !selected : form.groomingChecks.includes(check),
+                                ),
+                              )
+                            }
+                          />
+                          <span style={{ whiteSpace: "normal" }}>
+                            {label}
+                            <span className="setting-hint" style={{ display: "block", whiteSpace: "normal" }}>
+                              {passesWhen}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <FieldError message={errors.groomingChecks} />
+                </FormGroup>
+              )}
             </>
           )}
         </div>
@@ -991,18 +1076,13 @@ export function AttendanceConfigEdit({
 
       <Section
         id="weekoff"
-        title="Auto week-off"
-        description="From User Master data"
+        title="Weekoff Rules"
+        description="Week, automatic week-off, limits and approval"
         open={openSections.weekoff}
         onToggle={() => toggleSection("weekoff")}
       >
         <div className="section-inner">
-          <SettingRow
-            label="Auto week-off"
-            hint="Per user from User Master week-off field"
-            checked={form.autoWeekOffEnabled}
-            onChange={(v) => onChange("autoWeekOffEnabled", v)}
-          />
+          <WeekOffRulesSettings form={form} onChange={onChange} />
         </div>
       </Section>
 
@@ -2179,7 +2259,7 @@ function RepeatAlertSettings({
   const liveFitError = schedule && !schedule.fits
     ? repeatAlertsDontFitMessage(schedule.maxThatFit, windowMinutes, interval)
     : undefined;
-  const perDay = Math.round(form.randomAttendanceMaxNotificationsPerDay) * (schedule?.offsets.length ?? 1);
+  const perDay = Math.round(randomAlertsPerDay(form)) * (schedule?.offsets.length ?? 1);
 
   return (
     <>
@@ -2219,6 +2299,127 @@ function RepeatAlertSettings({
           {" "}Up to {perDay} pushes per day per employee.
         </div>
       )}
+    </>
+  );
+}
+
+function WeekOffRulesSettings({ form, onChange }: { form: AttendanceConfigForm; onChange: ChangeFn }) {
+  const startIndex = WEEK_DAYS.indexOf(form.weekStartDay);
+  const week = WEEK_DAYS.map((_, i) => WEEK_DAYS[(startIndex + i) % 7]);
+  const lastDay = week[6];
+  const typeIndex = form.types.findIndex((t) => t.name.trim() === WEEKLY_OFF_TYPE);
+  const weeklyOff = form.types[typeIndex];
+  const approvalRequired = Boolean(weeklyOff?.active && weeklyOff.approvalRequired);
+
+  return (
+    <>
+      {weeklyOffNeedsBypass(form) && (
+        <div className="warning-banner" role="alert">
+          <span>
+            <strong>Bypass is off for {WEEKLY_OFF_TYPE}.</strong> Week-offs will be recorded like a check-in instead of
+            just marking the day. To fix this, switch on Bypass for {WEEKLY_OFF_TYPE} in Attendance types.
+          </span>
+        </div>
+      )}
+      <div className="form-row-2">
+        <div className="form-group">
+          <label className="form-label" htmlFor="week-start-day">Week starts on</label>
+          <select
+            id="week-start-day"
+            className="form-input"
+            value={form.weekStartDay}
+            onChange={(e) => onChange("weekStartDay", e.target.value as WeekDay)}
+          >
+            {WEEK_DAYS.map((day) => (
+              <option key={day} value={day}>{day}</option>
+            ))}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="week-end-day">Week ends on</label>
+          <input id="week-end-day" className="form-input" value={lastDay} disabled readOnly />
+        </div>
+      </div>
+
+      <SettingRow
+        label="Apply week-off automatically on the last day"
+        hint={`If an employee takes no week-off that week, ${lastDay} is marked as week-off and they can't check in that day.`}
+        checked={form.weekOffAutoApplyEnabled}
+        onChange={(v) => onChange("weekOffAutoApplyEnabled", v)}
+      />
+      {form.weekOffAutoApplyEnabled && (
+        <ol className="weekoff-week" aria-label={`Week from ${form.weekStartDay} to ${lastDay}`}>
+          {week.map((day, i) => (
+            <li key={day} className={i === 6 ? "auto" : undefined}>
+              <span>{day.slice(0, 3)}</span>
+              <span>{i === 6 ? "Auto off" : "Open"}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <FormGroup label="Limit week-offs">
+        <RadioPillGroup
+          name="weekOffLimitPeriod"
+          value={form.weekOffLimitPeriod}
+          onChange={(v) => onChange("weekOffLimitPeriod", v as WeekOffLimitPeriod)}
+          options={[
+            { label: "No limit", value: "None" },
+            { label: "Weekly", value: "Weekly" },
+            { label: "Monthly", value: "Monthly" },
+          ]}
+        />
+      </FormGroup>
+      {form.weekOffLimitPeriod !== "None" && (
+        <div className="form-group">
+          <label className="form-label" htmlFor="week-off-max">
+            Week-offs allowed per {form.weekOffLimitPeriod === "Weekly" ? "week" : "calendar month"}
+            <span className="req"> *</span>
+          </label>
+          <input
+            id="week-off-max"
+            type="number"
+            className="form-input"
+            min={1}
+            max={form.weekOffLimitPeriod === "Weekly" ? 7 : 31}
+            step={1}
+            value={form.weekOffMax}
+            onChange={(e) => onChange("weekOffMax", numberValue(e.target.value))}
+          />
+          <p className="setting-hint">
+            Extra week-off requests are refused.
+            {form.weekOffLimitPeriod === "Monthly" && form.weekOffAutoApplyEnabled &&
+              " Automatic week-offs also stop once this limit is reached."}
+          </p>
+          <FieldError message={weekOffLimitError(form)} />
+        </div>
+      )}
+
+      <div className="setting-row">
+        <div>
+          <p className="setting-name">Week-off needs approval</p>
+          <p className="setting-hint">
+            {!weeklyOff?.active
+              ? `Switch on the "${WEEKLY_OFF_TYPE}" attendance type to use this.`
+              : approvalRequired
+                ? "Uses the approval levels set in Regularization."
+                : "Off means week-offs are approved automatically. Requests for past days still follow Regularization."}
+          </p>
+        </div>
+        <Toggle
+          ariaLabel="Week-off needs approval"
+          checked={approvalRequired}
+          disabled={!weeklyOff?.active}
+          onChange={(v) => updateType(form, onChange, typeIndex, "approvalRequired", v)}
+        />
+      </div>
+
+      <SettingRow
+        label="Use fixed day from User Master"
+        hint="Marks each employee's own week-off day from their User Master record."
+        checked={form.autoWeekOffEnabled}
+        onChange={(v) => onChange("autoWeekOffEnabled", v)}
+      />
     </>
   );
 }

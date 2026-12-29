@@ -162,8 +162,29 @@ export interface RegularizationConfigDto {
   rejectionReasons?: RejectionReasonsConfig;
 }
 
+export const WEEK_DAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+export type WeekDay = (typeof WEEK_DAYS)[number];
+export type WeekOffLimitPeriod = "None" | "Weekly" | "Monthly";
+
+export interface WeekOffRulesDto {
+  weekStartDay: WeekDay;
+  isAutoApplyEnabled: boolean;
+  limitPeriod: WeekOffLimitPeriod;
+  /** Sent only when limitPeriod is not None. */
+  maxWeekOffs?: number;
+}
+
 export interface LeaveModuleConfigDto {
   autoWeekOff: boolean;
+  weekOffRules?: WeekOffRulesDto;
 }
 
 export type ShiftAssignmentMode = "USER_MASTER" | "STORE_MASTER";
@@ -176,8 +197,20 @@ export interface ShiftManagementConfigDto {
   bypassAttendanceTypes: string[];
 }
 
+export type GroomingCheck = "hair" | "logo" | "beard" | "shoes";
+
+/** Checks an admin can choose, in the order employees see them. */
+export const GROOMING_CHECKS: { value: GroomingCheck; label: string; passesWhen: string }[] = [
+  { value: "hair", label: "Hair Style", passesWhen: "Hair can be seen in the photo" },
+  { value: "logo", label: "Logo", passesWhen: "Uniform logo text matches the account name" },
+  { value: "beard", label: "Beard", passesWhen: "Face is clear enough to check; clean-shaven also passes" },
+  { value: "shoes", label: "Footwear", passesWhen: "Formal shoes, sneakers, sports shoes, boots or loafers" },
+];
+
 export interface ImageRecognitionConfigDto {
   isEnabled: boolean;
+  /** Checks behind the Pass/Fail result. Empty = no result. */
+  complianceChecks?: GroomingCheck[];
 }
 
 export interface MissedRandomAttendanceRegularizationDto {
@@ -185,10 +218,27 @@ export interface MissedRandomAttendanceRegularizationDto {
   reasonOptions?: RegularizationReasonOptionDto[];
 }
 
+/** When the alert goes out. Missing on a saved config means FIXED_WINDOW. */
+export type RandomAttendanceTiming = "FIXED_WINDOW" | "AFTER_CHECK_IN";
+/** Who gets the alert. Missing on a saved config means ALL. */
+export type RandomAttendanceAudience = "ALL" | "SELECTED";
+
+export interface RandomAttendanceEmployeeCheck {
+  employeeCode: string;
+  name: string | null;
+  designation: string | null;
+  status: "OK" | "NOT_FOUND" | "INACTIVE" | "NOT_IN_CONFIG";
+}
+
 export interface RandomAttendanceConfigDto {
   isEnabled: boolean;
   fromTime: string | null;
   tillTime: string | null;
+  /** Timing and audience are left out while random attendance is off, so the server keeps what is saved. */
+  timing?: RandomAttendanceTiming;
+  hoursAfterCheckIn?: number;
+  audience?: RandomAttendanceAudience;
+  employeeCodes?: string[];
   maxNotificationsPerDay: number;
   responseWindowMinutes: number;
   /** Times the same check is pushed while unanswered, the first included. 1 = no repeats. */
@@ -326,9 +376,18 @@ export interface AttendanceConfigForm {
   shiftBypassAttendanceTypes: string[];
   maxWorkingHoursTimerLimitEnabled: boolean;
   imageRecognitionEnabled: boolean;
+  groomingResultEnabled: boolean;
+  groomingChecks: GroomingCheck[];
   randomAttendanceEnabled: boolean;
   randomAttendanceFromTime: string;
   randomAttendanceTillTime: string;
+  randomAttendanceTiming: RandomAttendanceTiming;
+  randomAttendanceHoursAfterCheckIn: number;
+  randomAttendanceAudience: RandomAttendanceAudience;
+  /** As typed: one code per line or separated by commas. */
+  randomAttendanceEmployeeCodes: string;
+  /** Codes on the saved config. They may stay even if the employee has since left. */
+  randomAttendanceSavedEmployeeCodes: string[];
   randomAttendanceMaxNotificationsPerDay: number;
   randomAttendanceResponseWindowMinutes: number;
   randomAttendanceRepeatAlertCount: number;
@@ -360,6 +419,12 @@ export interface AttendanceConfigForm {
   rejectionReasons: RejectionReasonsForm;
 
   autoWeekOffEnabled: boolean;
+  weekStartDay: WeekDay;
+  weekOffAutoApplyEnabled: boolean;
+  weekOffLimitPeriod: WeekOffLimitPeriod;
+  weekOffMax: number;
+  /** True when the backend already holds week-off rules for this config. */
+  weekOffRulesSaved: boolean;
 }
 
 const DEFAULT_TYPE_COLOUR = "#3377ff";
@@ -478,9 +543,16 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   shiftBypassAttendanceTypes: [],
   maxWorkingHoursTimerLimitEnabled: false,
   imageRecognitionEnabled: false,
+  groomingResultEnabled: false,
+  groomingChecks: ["hair", "beard", "shoes"],
   randomAttendanceEnabled: false,
   randomAttendanceFromTime: "10:00",
   randomAttendanceTillTime: "18:00",
+  randomAttendanceTiming: "FIXED_WINDOW",
+  randomAttendanceHoursAfterCheckIn: 4,
+  randomAttendanceAudience: "ALL",
+  randomAttendanceEmployeeCodes: "",
+  randomAttendanceSavedEmployeeCodes: [],
   randomAttendanceMaxNotificationsPerDay: 1,
   randomAttendanceResponseWindowMinutes: 15,
   randomAttendanceRepeatAlertCount: 1,
@@ -510,6 +582,11 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   rejectionReasons: emptyRejectionReasons(),
 
   autoWeekOffEnabled: false,
+  weekStartDay: "Sunday",
+  weekOffAutoApplyEnabled: false,
+  weekOffLimitPeriod: "None",
+  weekOffMax: 1,
+  weekOffRulesSaved: false,
 };
 
 function isStructuredRuleEnabled(rule: unknown): boolean {
@@ -628,6 +705,7 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
   const reg = doc.regularization;
   const approvalLevels = approvalLevelsToForm(reg);
   const rootIrEnabled = Boolean(doc.imageRecognition?.isEnabled);
+  const groomingChecks = doc.imageRecognition?.complianceChecks ?? [];
   const rootRandomEnabled = Boolean(doc.randomAttendance?.isEnabled);
 
   const types: AttendanceTypeForm[] =
@@ -656,6 +734,7 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
         })
       : DEFAULT_ATTENDANCE_TYPES.map((t) => ({ ...t }));
 
+  const weekOffRules = doc.leaveModule?.weekOffRules;
   return {
     id: doc._id ?? doc.id,
     name: doc.name ?? "",
@@ -706,11 +785,22 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
       : [],
     maxWorkingHoursTimerLimitEnabled: Boolean(wh?.enableTimerLimit),
     imageRecognitionEnabled: rootIrEnabled,
+    groomingResultEnabled: groomingChecks.length > 0,
+    groomingChecks: groomingChecks.length > 0 ? groomingChecks : DEFAULT_CONFIG_FORM.groomingChecks,
     randomAttendanceEnabled: rootRandomEnabled,
     randomAttendanceFromTime:
       doc.randomAttendance?.fromTime ?? DEFAULT_CONFIG_FORM.randomAttendanceFromTime,
     randomAttendanceTillTime:
       doc.randomAttendance?.tillTime ?? DEFAULT_CONFIG_FORM.randomAttendanceTillTime,
+    randomAttendanceTiming:
+      doc.randomAttendance?.timing ?? DEFAULT_CONFIG_FORM.randomAttendanceTiming,
+    randomAttendanceHoursAfterCheckIn:
+      doc.randomAttendance?.hoursAfterCheckIn ??
+      DEFAULT_CONFIG_FORM.randomAttendanceHoursAfterCheckIn,
+    randomAttendanceAudience:
+      doc.randomAttendance?.audience ?? DEFAULT_CONFIG_FORM.randomAttendanceAudience,
+    randomAttendanceEmployeeCodes: (doc.randomAttendance?.employeeCodes ?? []).join("\n"),
+    randomAttendanceSavedEmployeeCodes: doc.randomAttendance?.employeeCodes ?? [],
     randomAttendanceMaxNotificationsPerDay:
       doc.randomAttendance?.maxNotificationsPerDay ??
       DEFAULT_CONFIG_FORM.randomAttendanceMaxNotificationsPerDay,
@@ -754,6 +844,11 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
     rejectionReasons: rejectionReasonsToForm(reg?.rejectionReasons),
 
     autoWeekOffEnabled: Boolean(doc.leaveModule?.autoWeekOff),
+    weekStartDay: weekOffRules?.weekStartDay ?? DEFAULT_CONFIG_FORM.weekStartDay,
+    weekOffAutoApplyEnabled: Boolean(weekOffRules?.isAutoApplyEnabled),
+    weekOffLimitPeriod: weekOffRules?.limitPeriod ?? DEFAULT_CONFIG_FORM.weekOffLimitPeriod,
+    weekOffMax: weekOffRules?.maxWeekOffs ?? DEFAULT_CONFIG_FORM.weekOffMax,
+    weekOffRulesSaved: Boolean(weekOffRules),
   };
 }
 
@@ -764,6 +859,51 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
 function label(value: string, fallback: string): LabelConfigDto {
   const trimmed = value.trim();
   return { isEnabled: true, label: trimmed || fallback };
+}
+
+/**
+ * The backend rejects fields it does not know, so rules are sent only once a project uses them.
+ * That keeps saving working for everyone else on a backend without INF2-3196.
+ */
+function weekOffRulesToDto(form: AttendanceConfigForm): Pick<LeaveModuleConfigDto, "weekOffRules"> {
+  const isDefault =
+    form.weekStartDay === DEFAULT_CONFIG_FORM.weekStartDay &&
+    !form.weekOffAutoApplyEnabled &&
+    form.weekOffLimitPeriod === "None";
+  if (isDefault && !form.weekOffRulesSaved) return {};
+  return {
+    weekOffRules: {
+      weekStartDay: form.weekStartDay,
+      isAutoApplyEnabled: form.weekOffAutoApplyEnabled,
+      limitPeriod: form.weekOffLimitPeriod,
+      ...(form.weekOffLimitPeriod !== "None" && { maxWeekOffs: form.weekOffMax }),
+    },
+  };
+}
+
+export const WEEKLY_OFF_TYPE = "Weekly Off";
+
+/**
+ * True when week-offs can be recorded but Weekly Off is not bypassed, so they are saved as check-ins.
+ * Automatic week-offs are recorded even when the type is inactive.
+ */
+export function weeklyOffNeedsBypass(
+  form: Pick<AttendanceConfigForm, "types" | "weekOffAutoApplyEnabled" | "autoWeekOffEnabled">,
+): boolean {
+  const type = form.types.find((t) => t.name.trim() === WEEKLY_OFF_TYPE);
+  if (!type || type.isBypassed) return false;
+  return type.active || form.weekOffAutoApplyEnabled || form.autoWeekOffEnabled;
+}
+
+/** Error text for the week-off limit, or undefined when it is valid or not used. */
+export function weekOffLimitError(
+  form: Pick<AttendanceConfigForm, "weekOffLimitPeriod" | "weekOffMax">,
+): string | undefined {
+  if (form.weekOffLimitPeriod === "None") return undefined;
+  const highest = form.weekOffLimitPeriod === "Weekly" ? 7 : 31;
+  return Number.isInteger(form.weekOffMax) && form.weekOffMax >= 1 && form.weekOffMax <= highest
+    ? undefined
+    : `Enter a whole number from 1 to ${highest}.`;
 }
 
 export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
@@ -860,7 +1000,10 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
       reasonOptions: mapReasonOptionsToDto(form.regReasonOptions),
       rejectionReasons: rejectionReasonsToDto(form.rejectionReasons),
     },
-    leaveModule: { autoWeekOff: form.autoWeekOffEnabled },
+    leaveModule: {
+      autoWeekOff: form.autoWeekOffEnabled,
+      ...weekOffRulesToDto(form),
+    },
     shiftManagement: {
       nightCycleResetBufferMinutes: buffer,
       isEnabled: form.shiftManagementEnabled,
@@ -870,12 +1013,25 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
         .map((name) => name.trim())
         .filter((name, index, names) => Boolean(name) && activeTypeNames.has(name) && names.indexOf(name) === index),
     },
-    imageRecognition: { isEnabled: form.imageRecognitionEnabled },
+    imageRecognition: {
+      isEnabled: form.imageRecognitionEnabled,
+      complianceChecks: form.groomingResultEnabled ? form.groomingChecks : [],
+    },
     randomAttendance: {
       isEnabled: form.randomAttendanceEnabled,
-      fromTime: form.randomAttendanceEnabled ? form.randomAttendanceFromTime : null,
-      tillTime: form.randomAttendanceEnabled ? form.randomAttendanceTillTime : null,
-      maxNotificationsPerDay: form.randomAttendanceMaxNotificationsPerDay,
+      fromTime: form.randomAttendanceEnabled ? form.randomAttendanceFromTime || null : null,
+      tillTime: form.randomAttendanceEnabled ? form.randomAttendanceTillTime || null : null,
+      ...(form.randomAttendanceEnabled && {
+        timing: form.randomAttendanceTiming,
+        ...(form.randomAttendanceTiming === "AFTER_CHECK_IN" && {
+          hoursAfterCheckIn: form.randomAttendanceHoursAfterCheckIn,
+        }),
+        audience: form.randomAttendanceAudience,
+        ...(form.randomAttendanceAudience === "SELECTED" && {
+          employeeCodes: parseEmployeeCodes(form.randomAttendanceEmployeeCodes),
+        }),
+      }),
+      maxNotificationsPerDay: randomAlertsPerDay(form),
       responseWindowMinutes: form.randomAttendanceResponseWindowMinutes,
       repeatAlertCount: form.randomAttendanceRepeatAlertCount,
       repeatIntervalMinutes: form.randomAttendanceRepeatIntervalMinutes,
@@ -932,7 +1088,70 @@ export function repeatAlertsDontFitMessage(
   return `Only ${maxThatFit} alert${maxThatFit === 1 ? "" : "s"} fit in a ${windowMinutes}-minute window at ${intervalMinutes}-minute gaps. Lower the count or the gap, or increase the response window.`;
 }
 
+export const RANDOM_ATTENDANCE_MAX_HOURS_AFTER_CHECK_IN = 12;
+
+/** Codes in the order typed, without repeats. Codes match ignoring case. */
+export function parseEmployeeCodes(text: string): string[] {
+  const byKey = new Map<string, string>();
+  for (const part of text.split(/[\n\r\t,;]+/)) {
+    const code = part.trim();
+    if (code && !byKey.has(code.toLowerCase())) byKey.set(code.toLowerCase(), code);
+  }
+  return [...byKey.values()];
+}
+
+/** A code that stops the save: it would never get an alert and is not already on the saved config. */
+export function isBlockedEmployeeCode(row: RandomAttendanceEmployeeCheck, savedCodes: string[]): boolean {
+  return row.status !== "OK" &&
+    !savedCodes.some((code) => code.toLowerCase() === row.employeeCode.toLowerCase());
+}
+
+/** After check-in there is one alert a day; the daily maximum applies to fixed times only. */
+export function randomAlertsPerDay(
+  form: Pick<AttendanceConfigForm, "randomAttendanceTiming" | "randomAttendanceMaxNotificationsPerDay">,
+): number {
+  return form.randomAttendanceTiming === "AFTER_CHECK_IN" ? 1 : form.randomAttendanceMaxNotificationsPerDay;
+}
+
+export function isValidHoursAfterCheckIn(hours: number): boolean {
+  return Number.isInteger(hours) && hours >= 1 && hours <= RANDOM_ATTENDANCE_MAX_HOURS_AFTER_CHECK_IN;
+}
+
+/** Alert and respond-by times for a check-in at `checkInTime` (HH:mm), or null if any value is invalid. */
+export function randomAlertExample(
+  checkInTime: string,
+  hours: number,
+  windowMinutes: number,
+): { alertAt: string; respondBy: string } | null {
+  const match = /^(\d{2}):(\d{2})/.exec(checkInTime);
+  if (!match || !isValidHoursAfterCheckIn(hours) || !(windowMinutes >= 5 && windowMinutes <= 60)) return null;
+  const format = (total: number) => {
+    const minutes = total % 1440;
+    const hour = Math.floor(minutes / 60);
+    const label = `${hour % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+    return total >= 1440 ? `${label} next day` : label;
+  };
+  const alert = Number(match[1]) * 60 + Number(match[2]) + hours * 60;
+  return { alertAt: format(alert), respondBy: format(alert + windowMinutes) };
+}
+
 export const attendanceConfigService = {
+  /** Who each employee code belongs to and whether they would get the random attendance alert. */
+  async checkRandomAttendanceEmployees(
+    projectId: string,
+    employeeCodes: string[],
+    designationIds: string[],
+  ): Promise<RandomAttendanceEmployeeCheck[]> {
+    if (USE_MOCK_API) {
+      await delay(150);
+      return employeeCodes.map((employeeCode) => ({ employeeCode, name: null, designation: null, status: "OK" }));
+    }
+    return apiClient.post<RandomAttendanceEmployeeCheck[]>(
+      `${BASE}/project/${projectId}/random-attendance/check-employees`,
+      { employeeCodes, designationIds },
+    );
+  },
+
   approvalWindowPath(projectId: string, configId?: string): string {
     return configId ? `${BASE}/${configId}/approval-window` : `${BASE}/project/${projectId}/approval-window`;
   },
