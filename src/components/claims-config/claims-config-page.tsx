@@ -53,10 +53,8 @@ import {
   ClaimsProjectAdminEscalationCard,
   type ProjectAdminTimeoutAction,
 } from "./claims-project-admin-escalation-card";
-import {
-  ClaimsEmployeeActionsCard,
-  type ClaimWithdrawPolicy,
-} from "./claims-employee-actions-card";
+import { ClaimsEmployeeActionsCard } from "./claims-employee-actions-card";
+import type { ClaimWithdrawPolicy } from "@/lib/api/claims-config-service";
 import { ClaimsPayoutTrackingCard } from "./claims-payout-tracking-card";
 import { AddClaimTypeModal, type AddClaimTypePayload } from "./add-claim-type-modal";
 import { RejectionReasonsSection } from "@/components/approval/rejection-reasons-section";
@@ -227,7 +225,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
     projectAdminTimeoutDays: "7",
     projectAdminTimeoutAction: "AUTO_REJECT",
     projectAdminAttachmentRequired: true,
-    withdrawPolicy: "NOT_ALLOWED",
+    withdrawPolicy: template.withdrawalPolicy ?? "NOT_ALLOWED",
     payoutTrackingEnabled: false,
     payoutFinanceDesignationId: "",
     payoutAllowRejectValidated: true,
@@ -329,6 +327,13 @@ function withSavedRejectionReasons(claimType: EditorClaimType): EditorClaimType 
   return claimType.rejectionReasons
     ? { ...claimType, rejectionReasons: markRejectionReasonsSaved(claimType.rejectionReasons) }
     : claimType;
+}
+
+export function claimsApprovalPayload(template: Pick<EditorTemplate, "rules" | "approvalEnabled" | "withdrawPolicy">) {
+  return {
+    ...sharedPayload(template.rules, template.approvalEnabled),
+    withdrawalPolicy: template.withdrawPolicy,
+  };
 }
 
 export function sharedPayload(rules?: Rules, enabled = true): Pick<ClaimsTemplateDocument, "approvalWorkflow" | "projectAdminEscalationEnabled" | "allLevelsSkippedAction" | "blockMessage"> {
@@ -902,7 +907,7 @@ export function ClaimsConfigPage({
       ? [...validateTemplate(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)]
       : [...validateDirectConfig(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)];
     
-    const shared = sharedPayload(activeTemplate.rules, activeTemplate.approvalEnabled);
+    const shared = claimsApprovalPayload(activeTemplate);
     if (activeTemplate.rules) errors.push(...validateRules(activeTemplate.rules, payoutFinanceDesignationName));
     setFormErrors(errors);
     if (errors.length > 0) {
