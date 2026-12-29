@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
+import { ushaCustomReportService } from "@/lib/api/custom-reports/usha-custom/usha-custom-report-service";
 import { reportConfigService } from "@/lib/api/report-config-service";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useProjectContext } from "@/lib/project-admin/project-context";
@@ -26,6 +27,8 @@ import { ReportsHeader, type ReportsHeaderTabCounts } from "./reports-header";
 
 export interface ReportsShellContextValue {
   baseUrl: string;
+  customEnabled: boolean;
+  customAvailabilityLoading: boolean;
   headerActionsEl: HTMLDivElement | null;
   footerEl: HTMLDivElement | null;
   counts: ReportsHeaderTabCounts | null;
@@ -91,9 +94,24 @@ export function ReportsShell({
   const reportTail = pathname.startsWith(`${baseUrl}/`)
     ? pathname.slice(`${baseUrl}/`.length).split("/").filter(Boolean)
     : [];
+  const isCustomRoute = reportTail[0] === "custom";
+  const [customProjectId, setCustomProjectId] = useState<string | null>(null);
+  const [checkedCustomProjectId, setCheckedCustomProjectId] = useState<string | null>(null);
+  const isCustomViewer = isCustomRoute && reportTail[1] === "monthly-active-users";
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    ushaCustomReportService.availability(projectId)
+      .then(result => { if (!cancelled) setCustomProjectId(result.enabled ? projectId : null); })
+      .catch(() => { if (!cancelled) setCustomProjectId(null); })
+      .finally(() => { if (!cancelled) setCheckedCustomProjectId(projectId); });
+    return () => { cancelled = true; };
+  }, [projectId]);
+  const customEnabled = !!projectId && customProjectId === projectId;
+  const customAvailabilityLoading = !projectId || checkedCustomProjectId !== projectId;
   const isNewRoute = reportTail[0] === "new";
   const activeReportId =
-    reportTail[0] && reportTail[0] !== "new" ? reportTail[0] : null;
+    reportTail[0] && !isNewRoute && !isCustomRoute ? reportTail[0] : null;
   const isEditRoute = Boolean(activeReportId && reportTail[1] === "edit");
   const isViewRoute = Boolean(activeReportId && !isEditRoute);
 
@@ -160,7 +178,7 @@ export function ReportsShell({
         ? getCachedReportTitle(activeReportId)
         : undefined;
 
-  const activeTab = isNewRoute
+  const activeTab = isCustomRoute ? "custom" : isNewRoute
     ? "new"
     : isEditRoute
       ? "edit"
@@ -168,13 +186,13 @@ export function ReportsShell({
         ? "view"
         : listingTab;
 
-  const eyebrow = isNewRoute || isEditRoute
+  const eyebrow = isCustomViewer ? "Report Viewer" : isCustomRoute ? "Reports Module" : isNewRoute || isEditRoute
     ? "Report Builder"
     : isViewRoute
       ? "Report Viewer"
       : "Reports Module";
 
-  const title = isNewRoute
+  const title = isCustomViewer ? "Monthly Active Users" : isCustomRoute ? "Custom Reports" : isNewRoute
     ? "New Report"
     : isEditRoute
       ? activeReportTitle || "Edit Report"
@@ -182,18 +200,20 @@ export function ReportsShell({
         ? activeReportTitle || "Report"
         : "Report Configurations";
 
-  const backHref = isNewRoute || isEditRoute || isViewRoute ? baseUrl : null;
+  const backHref = isCustomViewer ? `${baseUrl}/custom` : isNewRoute || isEditRoute || isViewRoute ? baseUrl : null;
   const effectiveStatusBadge = isEditRoute ? statusBadge : null;
 
   const contextValue = useMemo<ReportsShellContextValue>(
     () => ({
       baseUrl,
+      customEnabled,
+      customAvailabilityLoading,
       headerActionsEl,
       footerEl,
       counts,
       setStatusBadge,
     }),
-    [baseUrl, headerActionsEl, footerEl, counts],
+    [baseUrl, customEnabled, customAvailabilityLoading, headerActionsEl, footerEl, counts],
   );
 
   return (
@@ -210,11 +230,12 @@ export function ReportsShell({
           statusBadge={effectiveStatusBadge}
           backHref={backHref}
           activeTab={activeTab}
+          customEnabled={customEnabled}
           activeReportLabel={activeReportTitle}
           counts={counts}
           actionsSlotRef={setHeaderActionsEl}
           defaultActions={
-            !isNewRoute && !isEditRoute && !isViewRoute ? (
+            !isCustomRoute && !isNewRoute && !isEditRoute && !isViewRoute ? (
               <Link
                 href={`${baseUrl}/new`}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#1e5fa8] px-4 py-2 text-xs font-bold text-white shadow-[0_2px_8px_rgba(30,95,168,0.2)] transition hover:bg-[#174d88]"
