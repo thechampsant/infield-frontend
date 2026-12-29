@@ -19,6 +19,7 @@ import {
   DEFAULT_MISSED_RANDOM_ATTENDANCE_REASON_OPTIONS,
   DEFAULT_RANDOM_ATTENDANCE_EXPIRED_MESSAGE,
   DEFAULT_REGULARIZATION_REASON_OPTIONS,
+  GROOMING_CHECKS,
   REGULARIZATION_AUTO_ACTION_MAX_DAYS,
   normalizeTakeOver,
   attendanceConfigService,
@@ -695,6 +696,47 @@ export function AttendanceConfigEdit({
                 Mobile calls the backend IR endpoint before check-in. Reports store
                 the summary on attendance and detailed analysis in Vision Analysis.
               </div>
+              <SettingRow
+                label="Show Pass/Fail result for grooming"
+                hint="Employees see the result after taking their photos, and managers see their team's results in Overview. A failed result does not stop check-in."
+                checked={form.groomingResultEnabled}
+                onChange={(v) => onChange("groomingResultEnabled", v)}
+              />
+              {form.groomingResultEnabled && (
+                <FormGroup label="Checks that must pass" required>
+                  <div className="att-designation-grid">
+                    {GROOMING_CHECKS.map(({ value, label, passesWhen }) => {
+                      const selected = form.groomingChecks.includes(value);
+                      return (
+                        <label
+                          key={value}
+                          className={`att-designation-option${selected ? " selected" : ""}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() =>
+                              onChange(
+                                "groomingChecks",
+                                GROOMING_CHECKS.map((check) => check.value).filter((check) =>
+                                  check === value ? !selected : form.groomingChecks.includes(check),
+                                ),
+                              )
+                            }
+                          />
+                          <span style={{ whiteSpace: "normal" }}>
+                            {label}
+                            <span className="setting-hint" style={{ display: "block", whiteSpace: "normal" }}>
+                              {passesWhen}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <FieldError message={errors.groomingChecks} />
+                </FormGroup>
+              )}
             </>
           )}
         </div>
