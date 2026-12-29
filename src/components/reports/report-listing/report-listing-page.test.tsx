@@ -27,7 +27,7 @@ import { reportConfigService } from "@/lib/api/report-config-service";
 import { ReportListingPage } from "./report-listing-page";
 import type { ReportConfigDocument } from "@/lib/api/report-config-service";
 
-type Element = ReactElement<{ children?: ReactNode; report?: ReportConfigDocument; onClone?: (id: string) => Promise<void>; role?: string }>;
+type Element = ReactElement<{ children?: ReactNode; report?: ReportConfigDocument; onClone?: (id: string) => Promise<void>; role?: string; onClaimsOnlyChange?: (value: boolean) => void }>;
 function elements(node: ReactNode): Element[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!node || typeof node !== "object" || !("props" in node)) return [];
@@ -75,5 +75,13 @@ describe("Report Configurations cloning", () => {
     const updated = elements(render());
     expect(updated.find(element => element.props.role === "alert")?.props.children).toBe("Clone failed");
     expect(updated.filter(element => element.props.report)).toHaveLength(1);
+  });
+
+  it("lists only claims reports from the deactivation dialog's reports link", async () => {
+    const claims = { ...source, _id: "claims", reportName: "Claims Report", primarySource: { sourceKey: "CLAIMS", collectionName: "claims" } };
+    vi.mocked(reportConfigService.listConfigs).mockResolvedValue([source, claims]);
+    const tree = await mount();
+    elements(tree).find(element => element.props.onClaimsOnlyChange)?.props.onClaimsOnlyChange?.(true);
+    expect(elements(render()).flatMap(element => element.props.report?._id ?? [])).toEqual(["claims"]);
   });
 });

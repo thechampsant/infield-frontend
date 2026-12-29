@@ -25,6 +25,16 @@ export function movementLabel(item: ClaimRow, history?: { action: string }[]) {
   if (item.workflowStatusLabel === "Moved to L2" || last?.action === "MovedToNext") return "Moved to L2";
 }
 
+export function claimDeactivationNotice(item: ClaimRow & { module: string; moduleData: Record<string, unknown> }) {
+  if (item.module !== "claims" || item.currentStatus !== "Pending_Approval" || item.currentLevel !== 2
+      || item.moduleData.pendingProjectAdminApproval) return;
+  const { movedChipLabel, movedBanner } = item.moduleData;
+  return {
+    chip: typeof movedChipLabel === "string" ? movedChipLabel.trim() : "",
+    message: typeof movedBanner === "string" ? movedBanner.trim() : "",
+  };
+}
+
 const istDateTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23",

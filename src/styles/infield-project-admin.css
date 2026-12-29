@@ -1941,3 +1941,254 @@
 @media (max-width: 640px) {
   .pa-shell .stat-grid { grid-template-columns: 1fr !important; }
 }
+
+/* ── Deactivate User Modal ────────────────────────────────────────────────── */
+
+.pa-deactivate-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 15px;
+  border: 1px solid #fecdd3;
+  border-radius: 10px;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.pa-deactivate-alert svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #e11d48;
+}
+
+.pa-deactivate-alert p {
+  margin: 0;
+}
+
+.pa-deactivate-alert-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pa-deactivate-claims {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.pa-deactivate-claim-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 108px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pa-deactivate-claim-row:last-child {
+  border-bottom: none;
+}
+
+.pa-deactivate-claim-id {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--navy);
+  line-height: 1.3;
+}
+
+.pa-deactivate-claim-meta {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.pa-deactivate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.pa-deactivate-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.pa-deactivate-pill--blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.pa-deactivate-pill--yellow {
+  background: #fef9c3;
+  color: #a16207;
+}
+
+.pa-deactivate-pill--amber {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.pa-deactivate-pill--red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.pa-deactivate-note {
+  margin: 14px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text-mid);
+}
+
+.pa-deactivate-waiting-intro {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.pa-deactivate-waiting-intro strong {
+  color: var(--navy);
+  font-weight: 700;
+}
+
+.pa-deactivate-waiting-row {
+  display: grid;
+  grid-template-columns: 24px minmax(64px, 78px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pa-deactivate-waiting-row:last-child {
+  border-bottom: none;
+}
+
+.pa-deactivate-waiting-count {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.pa-deactivate-waiting-dest {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--navy);
+  line-height: 1.3;
+}
+
+.pa-deactivate-waiting-ids {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.4;
+  min-width: 0;
+}
+
+.pa-deactivate-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 13px 15px;
+  border: 1px solid #fcd34d;
+  border-radius: 10px;
+  background: #fef9c3;
+  color: #92400e;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.pa-deactivate-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #b45309;
+}
+
+.pa-deactivate-warning p {
+  margin: 0;
+}
+
+.pa-deactivate-btn-danger {
+  background: #ef4444;
+  color: #ffffff;
+  border: 1px solid #dc2626;
+}
+
+.pa-deactivate-btn-danger:hover:not(:disabled) {
+  background: #dc2626;
+}
+
+.pa-deactivate-btn-danger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.pa-deactivate-dol {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface2);
+}
+
+.pa-deactivate-dol-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.pa-deactivate-dol-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.pa-deactivate-dol-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-mid);
+}
+
+@media (max-width: 520px) {
+  .pa-deactivate-claim-row,
+  .pa-deactivate-waiting-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .pa-deactivate-pill {
+    justify-self: start;
+  }
+}

@@ -7,6 +7,7 @@ import { designationService } from "@/lib/api/designation-service";
 import { DEFAULT_LIST_PAGE_SIZE, type ListMeta } from "@/lib/api/pagination";
 import { projectUsersService, type BulkUploadResult, type UserListStatus } from "@/lib/api/project-users-service";
 import { useProjectContext } from "@/lib/project-admin/project-context";
+import { projectAdminBase } from "@/lib/nav/nav";
 import { DesignationsRequiredBanner } from "@/components/project-admin/uploaders/designations-required-banner";
 import { MasterExportBanners } from "@/components/project-admin/uploaders/master-export-banners";
 import {
@@ -177,8 +178,7 @@ export default function UsersMasterPage() {
         <div>
           <div className="pa-page-title">Users Master</div>
           <div className="pa-page-desc">
-            Manage field team users — add individually or bulk upload with UDF
-            support
+            Deactivation is checked against claims: employees with open claims can&apos;t be deactivated, and an approver&apos;s waiting claims move on as each level&apos;s rule sets.
           </div>
         </div>
         <div className="pa-actions">
@@ -333,6 +333,7 @@ export default function UsersMasterPage() {
         onOpenUDFConfig={() => setUdfOpen(true)}
         onRefresh={load}
         onExport={handleExport}
+        claimsHref={`${projectAdminBase(accountCode, projectCode)}/reports?source=claims`}
         exportPreparing={masterExport.preparing}
       />
 

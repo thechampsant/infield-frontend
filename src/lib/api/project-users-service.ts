@@ -64,6 +64,42 @@ interface PaginatedUsers {
 
 export type UserListStatus = "active" | "inactive" | "all";
 
+export interface DeactivationBlockingClaim {
+  id: string;
+  claimNumber?: string;
+  claimType: string;
+  amount?: number;
+  statusLabel: string;
+  statusTone?: "blue" | "yellow" | "amber" | "red";
+}
+
+export interface DeactivationWaitingClaimItem {
+  id: string;
+  claimNumber: string;
+  level: number;
+  levelLabel: string;
+  note?: string;
+}
+
+export interface DeactivationWaitingClaimGroup {
+  destination: "next_level" | "v5_finance" | "project_admin";
+  label: string;
+  statusLabel: string;
+  statusTone: "blue" | "yellow" | "amber" | "red";
+  count: number;
+  claims: DeactivationWaitingClaimItem[];
+}
+
+export interface DeactivationRemovedFromMapping {
+  l1Count: number;
+  l2Count: number;
+}
+
+export interface DeactivationResult {
+  movedClaimsCount: number;
+  movedRequestsCount: number;
+}
+
 /** What deactivating a user would do to pending requests (built by the backend). */
 export interface UserDeactivationImpact {
   /** False while the user's own requests are pending, or approvals waiting on them have no Project Admin to move to. */
@@ -73,6 +109,19 @@ export interface UserDeactivationImpact {
   message: string | null;
   /** Pending approvals waiting on this user. */
   approvalPendingTotal: number;
+  /** Pending claims blocking deactivation, when returned by the backend. */
+  blockingClaims?: DeactivationBlockingClaim[];
+  /** Validated claims waiting for payout that do not block deactivation. */
+  validatedClaimsCount?: number;
+  /** Waiting claims that move on when this approver is deactivated. */
+  waitingClaims?: {
+    total: number;
+    groups: DeactivationWaitingClaimGroup[];
+  };
+  /** Number of active employees for whom this approver is removed as L1 / L2. */
+  removedFromMapping?: DeactivationRemovedFromMapping;
+  firstName?: string;
+  fullName?: string;
 }
 
 export interface ProjectUserListResult {
@@ -604,9 +653,15 @@ export const projectUsersService = {
   },
 
   /** Soft-delete a field user (sets isActive=false). */
-  async delete(userId: string, dateOfExit?: string): Promise<void> {
+  async delete(userId: string, dateOfExit?: string): Promise<DeactivationResult> {
     const query = dateOfExit ? `?${new URLSearchParams({ dateOfExit })}` : "";
-    await apiClient.delete(`${BASE}/${encodeURIComponent(userId)}${query}`);
+    const res = await apiClient.delete<Partial<DeactivationResult> | null>(
+      `${BASE}/${encodeURIComponent(userId)}${query}`,
+    );
+    return {
+      movedClaimsCount: Number(res?.movedClaimsCount ?? 0),
+      movedRequestsCount: Number(res?.movedRequestsCount ?? 0),
+    };
   },
 
   async correctDateOfLeaving(userId: string, dateOfExit: string): Promise<void> {
@@ -615,14 +670,24 @@ export const projectUsersService = {
 
   /** Read-only: pending requests that block or are affected by deactivating this user. */
   async getDeactivationImpact(userId: string): Promise<UserDeactivationImpact> {
-    const res = await apiClient.get<Partial<UserDeactivationImpact> & { approvalPending?: { total?: number } }>(
-      `${BASE}/${encodeURIComponent(userId)}/deactivation-impact`,
-    );
+    const res = await apiClient.get<
+      Partial<UserDeactivationImpact> & { approvalPending?: { total?: number } }
+    >(`${BASE}/${encodeURIComponent(userId)}/deactivation-impact`);
     return {
       canDeactivate: res?.canDeactivate !== false,
       code: res?.code ?? null,
       message: res?.message ?? null,
       approvalPendingTotal: Number(res?.approvalPending?.total ?? 0),
+      ...(Array.isArray(res?.blockingClaims) ? { blockingClaims: res.blockingClaims } : {}),
+      ...(typeof res?.validatedClaimsCount === "number"
+        ? { validatedClaimsCount: res.validatedClaimsCount }
+        : {}),
+      ...(res?.waitingClaims && Array.isArray(res.waitingClaims.groups)
+        ? { waitingClaims: res.waitingClaims }
+        : {}),
+      ...(res?.removedFromMapping ? { removedFromMapping: res.removedFromMapping } : {}),
+      ...(typeof res?.firstName === "string" ? { firstName: res.firstName } : {}),
+      ...(typeof res?.fullName === "string" ? { fullName: res.fullName } : {}),
     };
   },
 
