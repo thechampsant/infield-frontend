@@ -212,7 +212,7 @@ describe("manager editor", () => {
     "saves and reloads %s for templates and direct configurations",
     async withdrawalPolicy => {
       const editor = { ...toEditorTemplate(null), withdrawPolicy: withdrawalPolicy };
-      const body = claimsApprovalPayload(editor);
+      const body = { ...claimsApprovalPayload(editor), payoutTrackingEnabled: true, payoutFinanceDesignationId: "finance" };
       const post = vi.spyOn(apiClient, "post").mockResolvedValue({ ...body, _id: "saved" });
       const patch = vi.spyOn(apiClient, "patch").mockResolvedValue({ ...body, _id: "template" });
       await claimsConfigService.createTemplate({ ...body, projectId: "p", templateName: "Travel", applicableDesignations: ["d"] });
@@ -229,6 +229,9 @@ describe("manager editor", () => {
         { _id: "legacy" },
       ]);
       const [template, config, legacy] = (await claimsConfigService.listAllConfigs("p")).map(toEditorTemplate);
+      for (const saved of [template, config]) {
+        expect(saved).toMatchObject({ payoutTrackingEnabled: true, payoutFinanceDesignationId: "finance" });
+      }
       expect(template.withdrawPolicy).toBe(withdrawalPolicy);
       expect(config.withdrawPolicy).toBe(withdrawalPolicy);
       expect(legacy.withdrawPolicy).toBe("NOT_ALLOWED");

@@ -1,5 +1,6 @@
 "use client";
 
+import { ExpenseDrawer } from "./expense-drawer";
 import Link from "next/link";
 import { Download, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -17,11 +18,14 @@ import { useOptionalReportsShell } from "../reports-shell";
 const PAGE_SIZE = 50;
 const STATUSES = [
   ["", "All"],
+  ["Submitted", "Submitted"],
+  ["Under_Review", "Under review"],
   ["Pending L1", "Pending L1"],
   ["Pending L2", "Pending L2"],
   ["Moved to L2", "Moved to L2"],
   ["With Project Admin", "With Project Admin"],
   ["Pending Finance validation", "With Finance"],
+  ["Approved", "Approved"],
   ["Validated", "Validated"],
   ["Settled", "Settled"],
   ["Rejected", "Rejected"],
@@ -62,7 +66,7 @@ function statusTone(status: string) {
 
 function StatusChip({ status }: { status: string }) {
   return <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${statusTone(status)}`}>
-    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{status}
+    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{status === "Under_Review" ? "Under review" : status}
   </span>;
 }
 
@@ -91,6 +95,10 @@ function ClaimDetail({ row, projectId, kind, onClose }: {
       .catch(() => { if (!request.signal.aborted) setError("Could not load approval history."); });
     return () => request.abort();
   }, [projectId, kind, row.id]);
+
+  if (kind === "claims") {
+    return <ExpenseDrawer dialog={dialog} row={detail ?? row} detail={detail} error={error} onClose={onClose} />;
+  }
 
   const fields = [
     ["Designation", row.designation ?? MISSING],

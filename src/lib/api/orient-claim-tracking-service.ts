@@ -42,6 +42,14 @@ export interface ClaimTrackingRow {
 }
 
 export interface ClaimTrackingDetails extends ClaimTrackingRow {
+  capType?: string | null;
+  cap?: number | null;
+  rulesName?: string | null;
+  approvalEnabled?: boolean;
+  skippedLevels?: number[];
+  remarks?: string | null;
+  transport?: string | null;
+  attachments?: string[];
   rejectionStage: string | null;
   payoutReference: string | null;
   history: {
