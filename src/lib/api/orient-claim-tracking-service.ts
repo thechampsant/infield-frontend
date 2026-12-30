@@ -52,6 +52,10 @@ export interface ClaimTrackingDetails extends ClaimTrackingRow {
   attachments?: string[];
   rejectionStage: string | null;
   payoutReference: string | null;
+  financeSince?: string | null;
+  maxDistanceKm?: number;
+  perKmRate?: number;
+  travelLegs?: { fromLabel?: string; fromVisitLabel?: string; toLabel?: string; toVisitLabel?: string; distanceKm: number }[];
   history: {
     action: string;
     stage: string | null;

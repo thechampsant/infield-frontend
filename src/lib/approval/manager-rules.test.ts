@@ -117,6 +117,39 @@ describe("shared manager rules", () => {
       autoActionDays: 8,
     });
   });
+  it("opens Claims configurations with incomplete legacy manager levels and validates their repair", async () => {
+    const levels = [
+      { order: 1, name: "L1", approverType: "DIRECT_MANAGER", timeLimitDays: 10 },
+      { order: 2, name: "L2", approverType: "MANAGER_2", timeLimitDays: 10, timeoutAction: "AUTO_APPROVE" },
+    ];
+    const approvalWorkflow = { isEnabled: true, levels };
+    vi.spyOn(apiClient, "get").mockResolvedValue([
+      { _id: "healthy" },
+      { _id: "legacy", approvalWorkflow, claimTypes: [{ _id: "travel", approvalWorkflow }] },
+    ]);
+
+    const [healthy, legacy] = await claimsConfigService.listAllConfigs("project");
+    expect(healthy.id).toBe("healthy");
+    const rules = toEditorTemplate(legacy).rules!;
+    expect(rules.levels).toMatchObject([
+      { name: "L1", approverType: "MANAGER_1", timeLimitDays: 10, timeoutAction: undefined },
+      { name: "L2", approverType: "MANAGER_2", timeLimitDays: 10, timeoutAction: "AUTO_APPROVE" },
+    ]);
+    expect(validateRules(rules)).toEqual([
+      "Approval Levels: Level 1 needs all applicable rules.",
+      "Approval Levels: Level 2 needs all applicable rules.",
+    ]);
+    rules.levels = rules.levels.map((level, index) => ({ ...newLevel(index), ...level,
+      timeoutAction: level.timeoutAction ?? "AUTO_REJECT",
+      missingApproverAction: "SKIP",
+      deactivatedApproverAction: "MOVE_TO_NEXT",
+    }));
+    expect(validateRules(rules)).toEqual([]);
+    expect(sharedPayload(rules).approvalWorkflow?.levels).toMatchObject([
+      { approverType: "MANAGER_1", timeoutAction: "AUTO_REJECT" },
+      { approverType: "MANAGER_2", timeoutAction: "AUTO_APPROVE" },
+    ]);
+  });
   it("maps Visit label and level without sending Claims keys", () => {
     const rules = newRules();
     const workflow = visitApprovalWorkflowForSave({
@@ -212,15 +245,16 @@ describe("manager editor", () => {
     "saves and reloads %s for templates and direct configurations",
     async withdrawalPolicy => {
       const editor = { ...toEditorTemplate(null), withdrawPolicy: withdrawalPolicy };
-      const body = { ...claimsApprovalPayload(editor), payoutTrackingEnabled: true, payoutFinanceDesignationId: "finance" };
+      const body = { ...claimsApprovalPayload(editor), payoutTrackingEnabled: true, payoutFinanceDesignationId: "finance", payoutAllowRejectValidated: false };
       const post = vi.spyOn(apiClient, "post").mockResolvedValue({ ...body, _id: "saved" });
       const patch = vi.spyOn(apiClient, "patch").mockResolvedValue({ ...body, _id: "template" });
       await claimsConfigService.createTemplate({ ...body, projectId: "p", templateName: "Travel", applicableDesignations: ["d"] });
       await claimsConfigService.updateTemplate("p", "template", body);
       const direct = await claimsConfigService.createDirectConfig({ ...body, projectId: "p", designationId: "d", isModuleEnabled: true });
       expect(direct.withdrawalPolicy).toBe(withdrawalPolicy);
+      expect(direct.payoutAllowRejectValidated).toBe(false);
       for (const [, payload] of [...post.mock.calls, ...patch.mock.calls]) {
-        expect(payload).toMatchObject({ withdrawalPolicy });
+        expect(payload).toMatchObject({ withdrawalPolicy, payoutAllowRejectValidated: false });
         expect(payload).not.toHaveProperty("withdrawPolicy");
       }
       vi.spyOn(apiClient, "get").mockResolvedValue([
@@ -230,11 +264,12 @@ describe("manager editor", () => {
       ]);
       const [template, config, legacy] = (await claimsConfigService.listAllConfigs("p")).map(toEditorTemplate);
       for (const saved of [template, config]) {
-        expect(saved).toMatchObject({ payoutTrackingEnabled: true, payoutFinanceDesignationId: "finance" });
+        expect(saved).toMatchObject({ payoutTrackingEnabled: true, payoutFinanceDesignationId: "finance", payoutAllowRejectValidated: false });
       }
       expect(template.withdrawPolicy).toBe(withdrawalPolicy);
       expect(config.withdrawPolicy).toBe(withdrawalPolicy);
       expect(legacy.withdrawPolicy).toBe("NOT_ALLOWED");
+      expect(legacy.payoutAllowRejectValidated).toBe(true);
       expect(claimsApprovalPayload({ ...legacy, withdrawPolicy: withdrawalPolicy })).toEqual({ withdrawalPolicy });
     },
   );

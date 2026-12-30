@@ -84,6 +84,7 @@ function readWithdrawalPolicy(value: unknown): ClaimWithdrawPolicy | undefined {
 interface SharedApproval extends Escalation {
   payoutTrackingEnabled?: boolean;
   payoutFinanceDesignationId?: string | null;
+  payoutAllowRejectValidated?: boolean;
   withdrawalPolicy?: ClaimWithdrawPolicy;
   approvalWorkflow?: ClaimApprovalWorkflow;
 }
@@ -319,7 +320,7 @@ function normalizeApprovalWorkflow(value: unknown): ClaimApprovalWorkflow | unde
         const autoAction = normalizeAutoAction(level.autoAction);
         return {
           order: numberValue(level.order) ?? index + 1,
-          ...readLevel(level),
+          ...readLevel(level, "claims"),
           designationId: stringValue(level.designationId) || undefined,
           mode: (stringValue(level.mode) || "Both") as ClaimApprovalMode,
           autoAction,
@@ -386,6 +387,7 @@ function normalizeClaimsConfig(
     ...readSettings(raw),
     payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
     payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
+    payoutAllowRejectValidated: booleanValue(raw.payoutAllowRejectValidated, true),
     withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
@@ -427,6 +429,7 @@ function normalizeClaimsTemplate(
     ...readSettings(raw),
     payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
     payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
+    payoutAllowRejectValidated: booleanValue(raw.payoutAllowRejectValidated, true),
     withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
     backdateConfig: normalizeBackdateConfig(raw.backdateConfig),
@@ -500,6 +503,7 @@ function ensureMockConfig(input: SaveClaimsConfigInput): ClaimsConfigDocument {
     ...readSettings({...input}),
     payoutTrackingEnabled: input.payoutTrackingEnabled,
     payoutFinanceDesignationId: input.payoutFinanceDesignationId,
+    payoutAllowRejectValidated: input.payoutAllowRejectValidated ?? existing?.payoutAllowRejectValidated,
     withdrawalPolicy: input.withdrawalPolicy ?? existing?.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
@@ -529,6 +533,7 @@ function ensureMockTemplate(input: SharedApproval & {
     ...readSettings({...input}),
     payoutTrackingEnabled: input.payoutTrackingEnabled,
     payoutFinanceDesignationId: input.payoutFinanceDesignationId,
+    payoutAllowRejectValidated: input.payoutAllowRejectValidated,
     withdrawalPolicy: input.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
@@ -704,6 +709,7 @@ export const claimsConfigService = {
         isModuleEnabled: template.isModuleEnabled,
         ...readSettings({...template}),
         withdrawalPolicy: template.withdrawalPolicy,
+        payoutAllowRejectValidated: template.payoutAllowRejectValidated,
         approvalWorkflow: template.approvalWorkflow,
         backdateConfig: template.backdateConfig,
       });

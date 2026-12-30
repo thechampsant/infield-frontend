@@ -1,0 +1,50 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 15px;
+  border: 1px solid #d7e4f3;
+  border-radius: 999px;
+  background: white;
+  color: #47678d;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pill:hover {
+  background: #f0f6fd;
+  border-color: #a1bde0;
+}
+
+.pill[aria-selected="true"],
+.pill[aria-pressed="true"],
+.pill[aria-current="page"] {
+  border-color: #1e5fa8;
+  background: #1e5fa8;
+  color: #fff;
+  box-shadow: 0 2px 7px #1e5fa82b;
+}
+
+.pill:focus-visible {
+  outline: 2px solid #1e5fa8;
+  outline-offset: 2px;
+}
+
+.count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #eaf1f8;
+  text-align: center;
+  font-size: 10px;
+}
+
+.pill[aria-selected="true"] .count,
+.pill[aria-pressed="true"] .count {
+  background: rgb(255 255 255 / 21%);
+}

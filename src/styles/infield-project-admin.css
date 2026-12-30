@@ -1985,7 +1985,7 @@
 
 .pa-deactivate-claim-row {
   display: grid;
-  grid-template-columns: minmax(90px, 108px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(90px, 130px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 12px 15px;
@@ -2001,6 +2001,10 @@
   font-weight: 800;
   color: var(--navy);
   line-height: 1.3;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pa-deactivate-claim-meta {
@@ -2104,6 +2108,9 @@
   color: var(--text-muted);
   line-height: 1.4;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pa-deactivate-warning {

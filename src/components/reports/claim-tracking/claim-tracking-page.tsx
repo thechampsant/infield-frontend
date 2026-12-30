@@ -1,9 +1,11 @@
 "use client";
 
 import { ExpenseDrawer } from "./expense-drawer";
+import pills from "./claim-pills.module.css";
+import css from "./claim-tracking-page.module.css";
 import Link from "next/link";
-import { Download, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Download } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   canRequestClaimTracking,
   CLAIM_REPORT_KINDS,
@@ -35,6 +37,8 @@ const STATUSES = [
 
 const MISSING = "—";
 const DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+const SHORT_DATE = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const REPORT_YEAR = new Intl.DateTimeFormat("en-IN", { year: "numeric", timeZone: "Asia/Kolkata" });
 const TIME = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 const MONEY = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2, minimumFractionDigits: 0 });
 const NUMBER = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
@@ -43,7 +47,8 @@ function displayDate(value?: string | null, withTime = false) {
   if (!value) return MISSING;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return MISSING;
-  return withTime ? `${DATE.format(date)}, ${TIME.format(date)}` : DATE.format(date);
+  const calendarDate = REPORT_YEAR.format(date) === REPORT_YEAR.format(Date.now()) ? SHORT_DATE.format(date) : DATE.format(date);
+  return withTime ? `${calendarDate}, ${TIME.format(date)}` : calendarDate;
 }
 
 function distance(value: number | null) {
@@ -53,27 +58,30 @@ function distance(value: number | null) {
 function statusTone(status: string) {
   switch (status) {
     case "Pending L1":
-    case "Pending L2": return "border-amber-200 bg-amber-50 text-amber-900";
+    case "Pending L2": return css.statusPending;
     case "Moved to L2":
-    case "With Project Admin": return "border-orange-200 bg-orange-50 text-orange-900";
+    case "With Project Admin": return css.statusEscalated;
     case "Rejected":
-    case "Auto-rejected": return "border-red-200 bg-red-50 text-red-800";
-    case "Settled": return "border-emerald-200 bg-emerald-50 text-emerald-900";
-    case "Withdrawn": return "border-slate-200 bg-slate-100 text-slate-700";
-    default: return "border-blue-200 bg-blue-50 text-blue-900";
+    case "Auto-rejected": return css.statusRejected;
+    case "Settled": return css.statusSettled;
+    case "Validated": return css.statusValidated;
+    case "Withdrawn": return css.statusWithdrawn;
+    default: return css.statusFinance;
   }
 }
 
 function StatusChip({ status }: { status: string }) {
-  return <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${statusTone(status)}`}>
-    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{status === "Under_Review" ? "Under review" : status}
+  return <span className={`${css.statusChip} ${statusTone(status)}`}>
+    <span className={css.statusDot} aria-hidden="true" /><span>{status === "Under_Review" ? "Under review" : status}</span>
   </span>;
 }
 
 function Payout({ row }: { row: ClaimTrackingRow }) {
-  return <>{row.validatedAt ? displayDate(row.validatedAt) : row.payoutDate ? null : MISSING}
-    {row.payoutDate && <>{row.validatedAt && " · "}<strong className="text-emerald-800">paid {displayDate(row.payoutDate)}</strong></>}
-  </>;
+  return <div className={css.payout}>
+    {row.validatedAt ? <span>{displayDate(row.validatedAt)}</span> : row.payoutDate ? null : MISSING}
+    {row.validatedAt && row.payoutDate && <span aria-hidden="true">·</span>}
+    {row.payoutDate && <strong className="text-emerald-800">paid {displayDate(row.payoutDate)}</strong>}
+  </div>;
 }
 
 function ClaimDetail({ row, projectId, kind, onClose }: {
@@ -82,13 +90,10 @@ function ClaimDetail({ row, projectId, kind, onClose }: {
   kind: ClaimReportKind;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [detail, setDetail] = useState<ClaimTrackingDetails>();
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
     const request = new AbortController();
     orientClaimTrackingService.detail(projectId, kind, row.id, request.signal)
       .then(setDetail)
@@ -96,61 +101,7 @@ function ClaimDetail({ row, projectId, kind, onClose }: {
     return () => request.abort();
   }, [projectId, kind, row.id]);
 
-  if (kind === "claims") {
-    return <ExpenseDrawer dialog={dialog} row={detail ?? row} detail={detail} error={error} onClose={onClose} />;
-  }
-
-  const fields = [
-    ["Designation", row.designation ?? MISSING],
-    ["Claim Date", displayDate(row.claimDate)],
-    ["Submission Time", displayDate(row.submissionTime, true)],
-    ["Amount", row.amount == null ? MISSING : MONEY.format(row.amount)],
-    ["With", row.holder ?? MISSING],
-    ["Validated · Payout", <Payout key="payout" row={row} />],
-    ...(kind === "visit-claims" ? [
-      ["Distance", distance(row.distanceKm)],
-      ["Claimable Distance", distance(row.claimableDistanceKm)],
-    ] : []),
-    ...(detail?.payoutReference ? [["Payout Reference", detail.payoutReference]] : []),
-    ...(detail?.rejectionStage ? [["Rejection Stage", detail.rejectionStage]] : []),
-  ];
-  return (
-    <dialog
-      ref={dialog}
-      onClose={onClose}
-      aria-labelledby="claim-report-detail-title"
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-xl border-l border-slate-200 bg-white p-0 text-[#0c1929] shadow-xl backdrop:bg-slate-900/40"
-    >
-      <header className="sticky top-0 flex items-start justify-between gap-4 border-b border-slate-200 bg-white p-6">
-        <div>
-          <h2 id="claim-report-detail-title" className="text-xl font-bold">{row.claimId || row.claimType || "Claim details"}</h2>
-          <p className="mt-1 text-sm text-slate-600">{[row.employee, row.employeeId].filter(Boolean).join(" · ")}</p>
-        </div>
-        <button type="button" aria-label="Close claim details" autoFocus onClick={() => dialog.current?.close()} className="rounded-md p-2 hover:bg-slate-100">
-          <X className="h-5 w-5" />
-        </button>
-      </header>
-      <div className="space-y-6 p-6">
-        <StatusChip status={row.status} />
-        <dl className="grid grid-cols-2 gap-4 text-sm">
-          {fields.map(([label, value]) => <div key={String(label)}><dt className="text-slate-600">{label}</dt><dd className="font-medium">{value}</dd></div>)}
-        </dl>
-        <section aria-labelledby="claim-report-history">
-          <h3 id="claim-report-history" className="mb-3 font-bold">Approval history</h3>
-          {error ? <p role="alert" className="text-sm text-red-800">{error}</p>
-            : !detail ? <p role="status" className="text-sm text-slate-600">Loading approval history…</p>
-            : !detail.history.length ? <p className="text-sm text-slate-600">No approval history</p>
-            : <ol className="divide-y divide-slate-200 rounded-lg border border-slate-200">
-                {detail.history.map((entry, index) => <li key={index} className="p-3 text-sm">
-                  <p className="font-semibold">{[entry.stage, entry.action].filter(Boolean).join(" · ")}</p>
-                  <p className="mt-1 text-slate-600">{[entry.actor, displayDate(entry.timestamp, true)].filter(Boolean).join(" · ")}</p>
-                  {entry.remarks && <p className="mt-1 whitespace-pre-wrap">{entry.remarks}</p>}
-                </li>)}
-              </ol>}
-        </section>
-      </div>
-    </dialog>
-  );
+  return <ExpenseDrawer row={detail ?? row} detail={detail} kind={kind} error={error} onClose={onClose} />;
 }
 
 export function ClaimTrackingPage({ kind }: { kind: ClaimReportKind }) {
@@ -208,80 +159,103 @@ function ClaimTrackingReport({ projectId, kind, base }: { projectId: string; kin
     }
   }
 
-  const headers = [
-    "Claim ID", "Employee", ...(!visit ? ["Type"] : []), "Claim Date", "Submission Time",
-    ...(visit ? ["Distance", "Claimable Distance"] : []), "Amount", "Status", "With", "Validated · Payout",
+  const columns = [
+    { label: "Claim ID", width: visit ? 13 : 14 },
+    { label: "Employee", width: visit ? 19 : 20 },
+    ...(!visit ? [{ label: "Type", width: 11 }] : []),
+    { label: "Claim Date", width: 7 },
+    { label: "Submission Time", width: visit ? 10 : 11 },
+    ...(visit ? [{ label: "Distance", width: 7 }, { label: "Claimable Distance", width: 9 }] : []),
+    { label: "Amount", width: 7 },
+    { label: "Status", width: 14 },
+    { label: "With", width: visit ? 7 : 8 },
+    { label: "Validated · Payout", width: visit ? 7 : 8 },
   ];
   const totalCount = data?.totalCount ?? 0;
   const pageCount = Math.ceil(totalCount / PAGE_SIZE);
   return (
-    <div className="mx-auto max-w-screen-2xl text-[#0c1929]">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-[#3a5272]">{ORIENT_CLAIM_REPORTS[kind].description}</p>
+    <section className={css.report} aria-label={ORIENT_CLAIM_REPORTS[kind].title}>
+      <header className={css.heading}>
+        <div>
+          <p className={css.eyebrow}>Reports</p>
+          <h1>{visit ? "Visit Claims Report" : "Claims Report"}</h1>
+          <p className={css.description}>{ORIENT_CLAIM_REPORTS[kind].description}</p>
+        </div>
         <button type="button" onClick={download} disabled={loading || exporting || Boolean(error)}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#1e5fa8] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#174d88] disabled:opacity-50">
-          <Download className="h-4 w-4" />{exporting ? "Preparing Excel…" : "Download Excel"}
+          className={`claim-control ${css.download}`}>
+          <Download size={15} aria-hidden="true" />{exporting ? "Preparing Excel…" : "Download Excel"}
         </button>
-      </div>
+      </header>
       {exportError && <p role="alert" className="mb-4 text-sm text-red-800">{exportError}</p>}
-      <nav aria-label="Claim reports" className="mb-3 flex flex-wrap gap-2 border-b border-[#dde6f0] pb-3">
+      <nav aria-label="Claim reports" className={css.reportTabs}>
         {CLAIM_REPORT_KINDS.map((report) => <Link key={report} href={`${base}/${report}`}
           aria-current={report === kind ? "page" : undefined}
-          className={`rounded-lg border px-3 py-2 text-sm font-semibold ${report === kind ? "border-[#1e5fa8] bg-blue-50 text-[#1e5fa8]" : "border-[#dde6f0] bg-white text-[#3a5272]"}`}>
+          className={css.reportTab}>
           {ORIENT_CLAIM_REPORTS[report].title}
         </Link>)}
       </nav>
-      {data && <div role="group" aria-label="Claim status" className="mb-3 flex flex-wrap gap-2">
-        {STATUSES.filter(([value]) => value !== "With Project Admin" || data.showProjectAdmin).map(([value, label]) => (
+      {data && <div role="group" aria-label="Claim status" className={css.statuses}>
+        {STATUSES.filter(([value]) => {
+          if (value === "With Project Admin") return data.showProjectAdmin;
+          if (value === "Submitted" || value === "Under_Review" || value === "Approved") {
+            return status === value || Boolean(data.counts[value]);
+          }
+          return true;
+        }).map(([value, label]) => (
           <button key={label} type="button" aria-pressed={status === value}
-            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${status === value ? "border-[#1e5fa8] bg-[#1e5fa8] text-white" : "border-[#dde6f0] bg-white text-[#3a5272]"}`}
+            className={`claim-control ${pills.pill}`}
             onClick={() => { if (status !== value) { changePage(1); setStatus(value); } }}>
-            {label}<span className="rounded-full bg-current/10 px-1.5 text-xs">{data.counts[value || "all"] ?? 0}</span>
+            {label}<span className={pills.count}>{data.counts[value || "all"] ?? 0}</span>
           </button>
         ))}
       </div>}
-      {data && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-[#dde6f0] bg-white p-3">
-        <label htmlFor="claim-report-designation" className="text-sm font-semibold text-[#3a5272]">Designation</label>
-        <select id="claim-report-designation" value={designationId}
+      {data && <div className={css.filters}>
+        <label htmlFor="claim-report-designation">Designation</label>
+        <div className={css.selectWrap}><select id="claim-report-designation" value={designationId}
           onChange={(event) => { changePage(1); setDesignation(event.target.value); }}
-          className="min-w-48 rounded-md border border-[#dde6f0] bg-white px-3 py-2 text-sm">
+          className={css.select}>
           <option value="">All designations</option>
           {data.designations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
+        </select><ChevronDown size={13} aria-hidden="true" /></div>
       </div>}
       {error ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
-        {error} <button type="button" className="ml-2 font-bold underline" onClick={() => { changePage(page); setReload(reload + 1); }}>Retry</button>
-      </div> : <div aria-busy={loading} className="overflow-x-auto rounded-xl border border-[#dde6f0] bg-white shadow-sm">
-        <table className="w-full min-w-max text-left text-sm">
-          <thead className="bg-[#f4f7fb] text-xs font-bold uppercase tracking-wide text-[#3a5272]">
-            <tr>{headers.map((header) => <th key={header} scope="col" className="px-4 py-3">{header}</th>)}</tr>
+        {error} <button type="button" className="claim-control ml-2 cursor-pointer font-bold underline" onClick={() => { changePage(page); setReload(reload + 1); }}>Retry</button>
+      </div> : <div role="region" aria-label={`${ORIENT_CLAIM_REPORTS[kind].title} table`} tabIndex={0} aria-busy={loading} className={css.tableWrap}>
+        <table className={`${css.table} ${visit ? css.visitTable : ""}`} aria-label={ORIENT_CLAIM_REPORTS[kind].title}>
+          <colgroup>{columns.map(({ label, width }) => <col key={label} style={{ width: `${width}%` }} />)}</colgroup>
+          <thead>
+            <tr>{columns.map(({ label }) => <th key={label} scope="col" className={label === "Amount" ? css.amount : undefined}>{label}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-[#dde6f0]">
-            {loading ? <tr><td colSpan={headers.length} className="p-8 text-center" role="status">Loading claims…</td></tr>
-              : data?.rows.length ? data.rows.map((row) => <tr key={row.id} className="cursor-pointer hover:bg-blue-50/60" onClick={() => setSelected(row)}>
-                <td className="px-4 py-3"><button type="button" className="max-w-36 break-all text-left font-bold text-[#1e5fa8] hover:underline"
+          <tbody>
+            {loading ? <tr><td colSpan={columns.length} className="p-8 text-center" role="status">Loading claims…</td></tr>
+              : data?.rows.length ? data.rows.map((row) => <tr key={row.id} className={css.row} onClick={() => setSelected(row)}>
+                <td><button type="button" className={`claim-control ${css.claimLink}`}
+                  title={row.claimId ?? undefined}
                   aria-label={`View claim ${row.claimId ?? row.employee}`}
                   onClick={(event) => { event.stopPropagation(); setSelected(row); }}>{row.claimId ?? MISSING}</button></td>
-                <td className="px-4 py-3"><p className="font-semibold">{row.employee || MISSING}</p>
-                  {[row.employeeId, row.designation].some(Boolean) && <p className="text-xs text-[#3a5272]">{[row.employeeId, row.designation].filter(Boolean).join(" · ")}</p>}</td>
-                {!visit && <td className="px-4 py-3">{row.claimType ?? MISSING}</td>}
-                <td className="px-4 py-3 whitespace-nowrap">{displayDate(row.claimDate)}</td>
-                <td className="px-4 py-3 whitespace-nowrap">{displayDate(row.submissionTime, true)}</td>
-                {visit && <><td className="px-4 py-3 whitespace-nowrap">{distance(row.distanceKm)}</td><td className="px-4 py-3 whitespace-nowrap">{distance(row.claimableDistanceKm)}</td></>}
-                <td className="px-4 py-3 font-bold">{row.amount == null ? MISSING : MONEY.format(row.amount)}</td>
-                <td className="px-4 py-3"><StatusChip status={row.status} /></td>
-                <td className="px-4 py-3">{row.holder ?? MISSING}</td>
-                <td className="px-4 py-3 whitespace-nowrap"><Payout row={row} /></td>
-              </tr>) : <tr><td colSpan={headers.length} className="p-8 text-center text-[#3a5272]">No claims with this status</td></tr>}
+                <td><div className={css.employee}>
+                  <span aria-hidden="true" className={css.avatar}>{row.employee.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase() || MISSING}</span>
+                  <div><strong>{row.employee || MISSING}</strong>
+                    {[row.employeeId, row.designation].some(Boolean) && <small>{[row.employeeId, row.designation].filter(Boolean).join(" · ")}</small>}</div>
+                </div></td>
+                {!visit && <td>{row.claimType ?? MISSING}</td>}
+                <td className="font-semibold">{displayDate(row.claimDate)}</td>
+                <td>{displayDate(row.submissionTime, true)}</td>
+                {visit && <><td>{distance(row.distanceKm)}</td><td>{distance(row.claimableDistanceKm)}</td></>}
+                <td className={css.amount}><strong>{row.amount == null ? MISSING : MONEY.format(row.amount)}</strong></td>
+                <td><StatusChip status={row.status} /></td>
+                <td>{row.holder ?? MISSING}</td>
+                <td><Payout row={row} /></td>
+              </tr>) : <tr><td colSpan={columns.length} className="p-8 text-center text-[#3a5272]">No claims with this status</td></tr>}
           </tbody>
         </table>
       </div>}
       {!error && pageCount > 1 && <nav aria-label="Report pages" className="mt-3 flex items-center justify-end gap-3 text-sm">
-        <button className="rounded border border-[#dde6f0] bg-white px-3 py-2 disabled:opacity-50" type="button" disabled={loading || page <= 1} onClick={() => changePage(page - 1)}>Previous</button>
+        <button className={`claim-control ${css.reportTab}`} type="button" disabled={loading || page <= 1} onClick={() => changePage(page - 1)}>Previous</button>
         <span>Page {page} of {pageCount}</span>
-        <button className="rounded border border-[#dde6f0] bg-white px-3 py-2 disabled:opacity-50" type="button" disabled={loading || page >= pageCount} onClick={() => changePage(page + 1)}>Next</button>
+        <button className={`claim-control ${css.reportTab}`} type="button" disabled={loading || page >= pageCount} onClick={() => changePage(page + 1)}>Next</button>
       </nav>}
       {selected && <ClaimDetail key={selected.id} row={selected} projectId={projectId} kind={kind} onClose={() => setSelected(undefined)} />}
-    </div>
+    </section>
   );
 }

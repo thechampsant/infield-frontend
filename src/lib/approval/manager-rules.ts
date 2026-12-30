@@ -5,10 +5,10 @@ export interface ManagerLevel {
   approverType: Manager;
   mode: "App" | "Web" | "Both";
   timeLimitDays: number;
-  timeoutAction: Fallback | "MOVE_TO_NEXT";
+  timeoutAction?: Fallback | "MOVE_TO_NEXT";
   noNextLevelAction?: Fallback;
-  missingApproverAction: "SKIP" | "PROJECT_ADMIN" | "BLOCK_SUBMISSION";
-  deactivatedApproverAction: "MOVE_TO_NEXT" | "PROJECT_ADMIN";
+  missingApproverAction?: "SKIP" | "PROJECT_ADMIN" | "BLOCK_SUBMISSION";
+  deactivatedApproverAction?: "MOVE_TO_NEXT" | "PROJECT_ADMIN";
 }
 export interface Escalation {
   projectAdminEscalationEnabled?: boolean;
@@ -58,12 +58,15 @@ export function readSettings(raw: Record<string, unknown>): Escalation {
     blockMessage: typeof raw.blockMessage === "string" ? raw.blockMessage : undefined,
   };
 }
-export function readLevel(raw: Record<string, unknown>): ManagerLevel | undefined {
-  const { approverType, mode } = raw;
+export function readLevel(raw: Record<string, unknown>, module?: "claims"): ManagerLevel | undefined {
+  const { mode } = raw;
+  const approverType = module === "claims" && raw.approverType === "DIRECT_MANAGER"
+    ? "MANAGER_1"
+    : raw.approverType;
   if (approverType !== "MANAGER_1" && approverType !== "MANAGER_2") return;
   const { timeoutAction, noNextLevelAction, missingApproverAction, deactivatedApproverAction } =
     raw as Partial<ManagerLevel>;
-  if (!timeoutAction || !missingApproverAction || !deactivatedApproverAction)
+  if (module !== "claims" && (!timeoutAction || !missingApproverAction || !deactivatedApproverAction))
     throw Error("Incomplete manager rules. Reload the configuration before editing.");
   return {
     name: String(raw.name ?? raw.label ?? ""),

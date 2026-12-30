@@ -1,3 +1,4 @@
+import { financeInboxService } from "@/lib/api/finance-inbox-service";
 import type { BackendUser } from "@/lib/api/types";
 import { authService } from "@/lib/api/auth-service";
 import { projectAdminLandingPath } from "@/lib/auth/permissions";
@@ -29,14 +30,22 @@ export function landingRouteForUser(user?: BackendUser | null): string {
   return enrichedRoute ?? landingRouteForRole(user?.role);
 }
 
+export async function resolveWebLandingRoute(user?: BackendUser | null): Promise<string> {
+  if (user?.projectId && !isWebPortalRestricted(user)) {
+    const access = await financeInboxService.access().catch(() => null);
+    if (access?.allowed) return "/workspace/inbox";
+  }
+  return landingRouteForUser(user);
+}
+
 export async function resolveLandingRouteForCurrentUser(
   fallbackUser?: BackendUser | null,
 ): Promise<string> {
   try {
     const freshUser = await authService.getMe();
-    return landingRouteForUser(freshUser);
+    return resolveWebLandingRoute(freshUser);
   } catch {
-    return landingRouteForUser(fallbackUser);
+    return resolveWebLandingRoute(fallbackUser);
   }
 }
 

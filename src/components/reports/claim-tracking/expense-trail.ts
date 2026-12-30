@@ -9,16 +9,18 @@ export function claimDate(value?: string | null, short = false) {
   return Number.isNaN(date.getTime()) ? "" : (short ? shortDate : fullDate).format(date);
 }
 
-type Step = { title: string; note: string; tone: "info" | "done" | "failed" | "waiting" | "skipped" };
+export type ClaimApprovalStep = { title: string; note: string; tone: "info" | "done" | "failed" | "waiting" | "skipped" };
 const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-export function expenseTrail(detail: ClaimTrackingDetails) {
+export function expenseTrail(detail: Pick<ClaimTrackingDetails,
+  "status" | "history" | "payoutDate" | "validatedAt" | "skippedLevels" | "financeSince" | "submissionTime" | "employee" | "holder" | "approvalEnabled"
+>) {
   const { status, history, payoutDate, validatedAt } = detail;
-  const steps: Step[] = [];
+  const steps: ClaimApprovalStep[] = [];
   const approved = new Set<string>();
   const skipped = new Set(detail.skippedLevels);
   const finance = history.find(entry => entry.action === "MovedToFinance");
-  const financeSince = finance?.timestamp;
+  const financeSince = detail.financeSince ?? finance?.timestamp;
   const skipBefore = (level: number) => {
     for (const n of skipped) {
       if (n >= level) continue;
@@ -36,7 +38,7 @@ export function expenseTrail(detail: ClaimTrackingDetails) {
     const by = stage ? " by " + stage : "";
     let title = action;
     let note = join(actor, date, remarks);
-    let tone: Step["tone"] = "info";
+    let tone: ClaimApprovalStep["tone"] = "info";
     switch (action) {
       case "Raised": case "Submitted":
         title = "Submitted"; note = join(date, actor || detail.employee); break;
@@ -52,7 +54,10 @@ export function expenseTrail(detail: ClaimTrackingDetails) {
         title = "Withdrawn by employee"; note = join(date, remarks); tone = "skipped"; break;
       case "MovedToNext": title = "Moved to next level"; break;
       case "MovedToFinance": title = "Reached V5 Finance"; note = join(date, remarks); break;
-      case "Validated": case "Settled": tone = "done"; break;
+      case "Validated": tone = "done"; break;
+      case "Settled":
+        if (payoutDate) note = join(note, "Payout date " + claimDate(payoutDate));
+        tone = "done"; break;
     }
     steps.push({ title, note, tone });
   }
