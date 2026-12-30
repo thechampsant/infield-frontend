@@ -155,14 +155,15 @@ export function ClaimsConfigSettingsCard({
                 ) : (
                   selectedDesignationIds.map((id) => {
                     const label = designationNameById.get(id) ?? id;
-                    const hasOverlap = (overlappingConfigsByDesignationId.get(id)?.length ?? 0) > 0;
+                    const others = overlappingConfigsByDesignationId.get(id) ?? [];
+                    const hasOverlap = others.length > 0;
                     return (
                       <span
                         key={id}
                         className={`claims-ms-chip${hasOverlap ? " claims-ms-chip--warning" : ""}`}
                       >
                         {hasOverlap ? <AlertTriangle size={11} aria-hidden="true" /> : null}
-                        <span>{label}</span>
+                        <span>{label}{hasOverlap && ` · also in ${others.join(", ")}`}</span>
                         <button
                           type="button"
                           className="claims-ms-chip-x"
@@ -209,7 +210,7 @@ export function ClaimsConfigSettingsCard({
                           <span className="claims-ms-opt-label">{designation.name}</span>
                           {others.length > 0 ? (
                             <span className="claims-ms-owner">
-                              Also in {others.join(", ")}
+                              in {others.join(", ")}
                             </span>
                           ) : null}
                         </button>
@@ -226,8 +227,8 @@ export function ClaimsConfigSettingsCard({
                 <div>
                   {activeWarnings.map((warning) => (
                     <p key={warning.id}>
-                      <strong>{warning.name}</strong> is also assigned to{" "}
-                      {warning.others.join(", ")}. You can still save.
+                      <strong>{warning.name}</strong> is also in{" "}
+                      {warning.others.join(", ")}. An employee with it could get either configuration. Remove it from one of them.
                     </p>
                   ))}
                 </div>

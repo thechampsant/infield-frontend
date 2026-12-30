@@ -1,7 +1,5 @@
 "use client";
-import { ORIENT_PROJECT_ID } from "@/lib/orient/orient-report.constants";
-import { useOptionalAuth } from "@/lib/auth/auth-context";
-import { useClaimTrackingAccess } from "@/lib/reports/use-claim-tracking-access";
+import { VisitClaimSummary } from "./visit-claim-summary";
 import { ManagerEditor } from "@/components/approval/manager-editor";
 import {
   cleanLevel,
@@ -25,6 +23,7 @@ import {
   Copy,
   CreditCard,
   GitBranch,
+  Lock,
   Info,
   Pencil,
   Plus,
@@ -200,7 +199,7 @@ function createEmptyTemplate(): EditorTemplate {
     withdrawPolicy: "NOT_ALLOWED",
     payoutTrackingEnabled: false,
     payoutFinanceDesignationId: "",
-    payoutAllowRejectValidated: true,
+    payoutAllowRejectValidated: false,
     claimTypes: [createEmptyClaimType()],
   };
 }
@@ -231,7 +230,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
     withdrawPolicy: template.withdrawalPolicy ?? "NOT_ALLOWED",
     payoutTrackingEnabled: template.payoutTrackingEnabled ?? false,
     payoutFinanceDesignationId: template.payoutFinanceDesignationId ?? "",
-    payoutAllowRejectValidated: true,
+    payoutAllowRejectValidated: template.payoutAllowRejectValidated ?? false,
     claimTypes:
       template.claimTypes.length > 0
         ? template.claimTypes.map((claimType) => ({
@@ -282,7 +281,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
               : "",
             perKmFieldKey: claimType.perKmRateConfig?.kmFieldKey ?? "",
           }))
-        : [createEmptyClaimType()],
+        : [],
   };
 }
 
@@ -374,13 +373,14 @@ function formatRupeeAmount(value: string): string {
   return num.toLocaleString("en-IN");
 }
 
-function getApprovalFlowSummary(
+export function getApprovalFlowSummary(
   rules: Rules | undefined,
   legacyWorkflow: EditorClaimType["approvalWorkflow"],
+  finance?: string,
 ): string | null {
   if (rules?.levels.length) {
     const parts = rules.levels.map((_, index) => `L${index + 1}`);
-    if (rules.allLevelsSkippedAction === "V5_FINANCE") {
+    if (finance) {
       parts.push("V5 Finance");
     }
     return parts.join(" → ");
@@ -402,12 +402,47 @@ function flowCompletion(flow: FeatureWizardDocument["flows"][number] | null): {
   };
 }
 
-function validateTemplate(template: EditorTemplate): string[] {
+export function payoutChanges(current: EditorTemplate, saved: EditorTemplate) {
+  if (current.payoutTrackingEnabled === saved.payoutTrackingEnabled &&
+      current.payoutFinanceDesignationId === saved.payoutFinanceDesignationId &&
+      current.payoutAllowRejectValidated === saved.payoutAllowRejectValidated) return {};
+  return {
+    payoutTrackingEnabled: current.payoutTrackingEnabled,
+    payoutFinanceDesignationId: current.payoutFinanceDesignationId || null,
+    payoutAllowRejectValidated: current.payoutAllowRejectValidated,
+  };
+}
+
+export function payoutErrors(
+  current: EditorTemplate, employeeIds: string[], configs: ClaimsTemplateDocument[], names: Map<string, string>,
+) {
+  const errors: string[] = [];
+  const finance = current.payoutFinanceDesignationId;
+  const others = configs.filter(c => c.id !== current.id);
+  const reserved = new Set(others.filter(c => c.payoutTrackingEnabled).map(c => c.payoutFinanceDesignationId));
+  if (current.payoutTrackingEnabled) {
+    if (!finance || !names.has(finance)) errors.push("Payout Tracking: pick a Finance designation.");
+    if (!current.rules?.levels.length || current.approvalEnabled === false) {
+      errors.push("Payout Tracking needs approval on. Enable shared approval levels first.");
+    }
+    if (finance) {
+      reserved.add(finance);
+      const owner = others.find(c => c.designationId === finance || c.applicableDesignations.includes(finance));
+      if (owner) errors.push(`Payout Tracking: ${names.get(finance) ?? finance} is already an employee designation in ${owner.templateName}.`);
+      if (!employeeIds.includes(finance) && configs.find(c => c.id === current.id)?.applicableDesignations.includes(finance)) {
+        errors.push("Save the removal of this employee designation before selecting it for Finance.");
+      }
+    }
+  }
+  for (const id of employeeIds) {
+    if (reserved.has(id)) errors.push(`Payout Tracking: ${names.get(id) ?? id} is the Finance designation, so it can't be one of this configuration's designations.`);
+  }
+  return errors;
+}
+
+export function validateTemplate(template: EditorTemplate): string[] {
   const errors: string[] = [];
   if (!template.templateName.trim()) errors.push("Configuration name is required.");
-  if (template.designationIds.length === 0) {
-    errors.push("Select at least one designation.");
-  }
   if (template.backdateEnabled) {
     const days = Number(template.backdateDays);
     if (!Number.isFinite(days) || days <= 0 || !Number.isInteger(days)) {
@@ -590,9 +625,6 @@ export function ClaimsConfigPage({
   projectCode: string;
 }) {
   const modulesHref = `${projectAdminBase(accountCode, projectCode)}/modules`;
-  const user = useOptionalAuth()?.user;
-  const localFinanceSettings = useClaimTrackingAccess(projectId === ORIENT_PROJECT_ID ? "" : projectId, user);
-
   const [view, setView] = useState<ViewMode>("list");
   const [configType, setConfigType] = useState<ConfigType>("template");
   const [loading, setLoading] = useState(true);
@@ -607,8 +639,12 @@ export function ClaimsConfigPage({
   const [schemaErrors, setSchemaErrors] = useState<Record<string, string | null>>({});
   const [schemaValidation, setSchemaValidation] = useState<Record<string, string[]>>({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
+  useEffect(() => {
+    if (formErrors.length) document.getElementById("claims-save-errors")?.focus();
+  }, [formErrors]);
   const [saving, setSaving] = useState(false);
   const [savingSchema, setSavingSchema] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ClaimsTemplateDocument | null>(null);
   const [addClaimTypeOpen, setAddClaimTypeOpen] = useState(false);
   const [claimTypesSectionOpen, setClaimTypesSectionOpen] = useState(false);
@@ -912,17 +948,13 @@ export function ClaimsConfigPage({
       ? [...validateTemplate(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)]
       : [...validateDirectConfig(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)];
     
-    const payout = (projectId === ORIENT_PROJECT_ID || localFinanceSettings) && (
-      activeTemplate.payoutTrackingEnabled !== savedEditorSnapshot.payoutTrackingEnabled ||
-      activeTemplate.payoutFinanceDesignationId !== savedEditorSnapshot.payoutFinanceDesignationId
-    ) ? {
-        payoutTrackingEnabled: activeTemplate.payoutTrackingEnabled,
-        payoutFinanceDesignationId: activeTemplate.payoutFinanceDesignationId || null,
-      } : {};
-    if (payout.payoutTrackingEnabled && !payout.payoutFinanceDesignationId) {
-      errors.push("Select a V5 Finance designation for payout tracking.");
-    }
-    const shared = { ...claimsApprovalPayload(activeTemplate), ...payout };
+    errors.push(...payoutErrors(activeTemplate, selectedSettingsDesignationIds, templates, designationNameById));
+    const shared = { ...claimsApprovalPayload(activeTemplate), ...payoutChanges(activeTemplate, savedEditorSnapshot) };
+    const warnings = selectedSettingsDesignationIds.flatMap(id => {
+      const other = overlappingConfigsByDesignationId.get(id);
+      return other?.length ? [`${designationNameById.get(id) ?? id} is also in ${other.join(", ")}`] : [];
+    });
+    const savedMessage = ["Configuration saved", "applies to new claims", ...warnings].join(" · ");
     if (activeTemplate.rules) errors.push(...validateRules(activeTemplate.rules, payoutFinanceDesignationName));
     setFormErrors(errors);
     if (errors.length > 0) {
@@ -1073,8 +1105,8 @@ export function ClaimsConfigPage({
 
         removeDraftClaimTypes(projectId, nextTemplate.id);
         await load();
-        setToast({ message: "Template saved successfully.", type: "success" });
-        if (proceedToBuilder) setView("builder");
+        setToast({ message: savedMessage, type: "success" });
+        if (proceedToBuilder && updatedClaimTypes.length) setView("builder");
         
       } else {
         // DIRECT MODE: New logic
@@ -1183,8 +1215,8 @@ export function ClaimsConfigPage({
         setSavedEditorSnapshot(nextActiveTemplate);
 
         await load();
-        setToast({ message: "Direct config saved successfully.", type: "success" });
-        if (proceedToBuilder) setView("builder");
+        setToast({ message: savedMessage, type: "success" });
+        if (proceedToBuilder && updatedClaimTypes.length) setView("builder");
       }
     } catch (err) {
       setToast({
@@ -1221,20 +1253,39 @@ export function ClaimsConfigPage({
     }
   }
 
+  async function requestDelete(template: ClaimsTemplateDocument) {
+    const ids = template.applicableDesignations;
+    if (!ids.length && template.isTemplate) {
+      setDeleteTarget(template);
+      return;
+    }
+    // Never send a destructive request just to retrieve an employee count.
+    try {
+      const groups = await Promise.all([...new Set(ids)].map(id => claimsConfigService.designationHolders(projectId, id)));
+      const count = groups.reduce((sum, group) => sum + group.count, 0);
+      setToast({ message: `Remove its designations first. ${count} ${count === 1 ? "employee uses" : "employees use"} it.`, type: "error" });
+    } catch {
+      setToast({ message: "Remove its designations first. The employee count is unavailable.", type: "error" });
+    }
+  }
+
   async function handleDeleteTemplate() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
       await claimsConfigService.deleteTemplate(deleteTarget.id);
       removeDraftClaimTypes(projectId, deleteTarget.id);
       setDeleteTarget(null);
       await load();
-      setToast({ message: "Configuration deleted.", type: "success" });
+      setToast({ message: `${getConfigDisplayName(deleteTarget)} deleted`, type: "success" });
     } catch (err) {
       setToast({
-        message: formatApiError(err, "Delete is not available for this configuration yet"),
+        message: formatApiError(err, "Could not delete the configuration"),
         type: "error",
       });
       setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -1379,7 +1430,7 @@ export function ClaimsConfigPage({
                       </button>
                       <button
                         className="claims-cardBtn danger claims-cardBtn--iconOnly"
-                        onClick={() => setDeleteTarget(template)}
+                        onClick={() => void requestDelete(template)}
                         aria-label={`Delete ${template.templateName}`}
                       >
                         <Trash2 size={12} />
@@ -1434,7 +1485,7 @@ export function ClaimsConfigPage({
             </div>
 
             {formErrors.length > 0 ? (
-              <div className="claims-errorBanner" role="alert">
+              <div className="claims-errorBanner" id="claims-save-errors" tabIndex={-1} role="alert">
                 <strong>Can’t save yet: {formErrors.length} {formErrors.length === 1 ? "issue" : "issues"}</strong>
                 {formErrors.map((message, index) => (
                   <p key={index}>{message}</p>
@@ -1580,6 +1631,7 @@ export function ClaimsConfigPage({
 
                       <div className="claims-accordionList">
                         {activeTemplate.claimTypes.map((claimType, index) => {
+                          const localTravel = /^travel\s*[-–—]\s*local$/i.test(claimType.name.trim());
                           const capLabel =
                             claimType.capType === "conditional"
                               ? `Conditional · ${claimType.conditions.length} condition${claimType.conditions.length !== 1 ? "s" : ""}`
@@ -1589,7 +1641,7 @@ export function ClaimsConfigPage({
                           const approvalSummary =
                             activeTemplate.rules && activeTemplate.approvalEnabled === false
                               ? "Approval off"
-                              : getApprovalFlowSummary(activeTemplate.rules, claimType.approvalWorkflow);
+                              : getApprovalFlowSummary(activeTemplate.rules, claimType.approvalWorkflow, payoutFinanceDesignationName);
 
                           return (
                             <div
@@ -1610,6 +1662,9 @@ export function ClaimsConfigPage({
                                     <strong>{claimType.name || `Untitled Type ${index + 1}`}</strong>
                                     <span className="claims-accordion__meta">
                                       <span>{capLabel}</span>
+                                      {localTravel && claimType.perKmRateEnabled && claimType.perKmRatePerKm && (
+                                        <span>· ₹{Number(claimType.perKmRatePerKm).toFixed(2)}/km</span>
+                                      )}
                                       {approvalSummary ? (
                                         <>
                                           <span aria-hidden="true">&middot;</span>
@@ -1709,13 +1764,18 @@ export function ClaimsConfigPage({
                                 </label>
                               </div>
 
+                              {claimType.capType === "no-cap" && (
+                                <p className="claims-alert claims-alert--warning">
+                                  No per-entry cap. Any amount can be submitted. Approvers{payoutFinanceDesignationName ? " and V5 Finance" : ""} are the only check.
+                                </p>
+                              )}
                               {claimType.capType === "fixed" ? (
                                 <label className="claims-field claims-field--compact">
                                   <span>Fixed Cap Amount</span>
                                   <input
                                     className="form-input"
                                     type="number"
-                                    min={1}
+                                    min={0.01}
                                     step="0.01"
                                     value={claimType.fixedCap}
                                     onChange={(e) =>
@@ -1746,7 +1806,7 @@ export function ClaimsConfigPage({
                                       <input
                                         className="form-input"
                                         type="number"
-                                        min={1}
+                                        min={0.01}
                                         step="0.01"
                                         value={claimType.conditionalDefaultCap}
                                         onChange={(e) =>
@@ -1782,7 +1842,7 @@ export function ClaimsConfigPage({
                                       <input
                                         className="form-input"
                                         type="number"
-                                        min={1}
+                                        min={0.01}
                                         step="0.01"
                                         value={condition.capAmount}
                                         onChange={(e) =>
@@ -2040,6 +2100,15 @@ export function ClaimsConfigPage({
                               </div>
 
                               )}
+                              {localTravel && (
+                                <div className="claims-paEscalation__ruleCard">
+                                  <span className="claims-paEscalation__ruleIcon"><Lock size={15} aria-hidden="true" /></span>
+                                  <div className="claims-paEscalation__ruleBody">
+                                    <strong>Travel – Local</strong>
+                                    <p>It keeps its current form and rate, and follows the same approval levels as every other claim type.</p>
+                                  </div>
+                                </div>
+                              )}
                               {/* Per-KM Rate Section */}
                               <div className="claims-subPanel">
                                 <div className="claims-subPanel__head">
@@ -2143,12 +2212,12 @@ export function ClaimsConfigPage({
                           </div>
                           {visitClaimsExpanded ? (
                             <div className="claims-accordion__body claims-accordion__body--visit">
+                              <VisitClaimSummary projectId={projectId} designationIds={selectedSettingsDesignationIds}
+                                names={designationNameById} finance={payoutFinanceDesignationName} />
                               <p className="claims-visitNote">
-                                Visit claims are configured in the{" "}
-                                <Link href={visitsHref} className="claims-visitLink">
-                                  Visits module configuration
-                                </Link>
-                                , not as a claim type here.
+                                Manage the rate, daily distance cap, resubmissions and approval levels in{" "}
+                                <Link href={visitsHref} className="claims-visitLink">Visits › Claims</Link>.
+                                Payout tracking and withdrawal follow this claims configuration.
                               </p>
                             </div>
                           ) : null}
@@ -2211,6 +2280,7 @@ export function ClaimsConfigPage({
                 />
 
                 <ClaimsPayoutTrackingCard
+                  projectId={projectId}
                   enabled={Boolean(activeTemplate.payoutTrackingEnabled)}
                   onEnabledChange={(checked) => updateTemplate("payoutTrackingEnabled", checked)}
                   designations={designations}
@@ -2218,7 +2288,7 @@ export function ClaimsConfigPage({
                   onFinanceDesignationIdChange={(value) =>
                     updateTemplate("payoutFinanceDesignationId", value)
                   }
-                  allowRejectValidated={activeTemplate.payoutAllowRejectValidated !== false}
+                  allowRejectValidated={activeTemplate.payoutAllowRejectValidated}
                   onAllowRejectValidatedChange={(allow) =>
                     updateTemplate("payoutAllowRejectValidated", allow)
                   }
@@ -2282,7 +2352,7 @@ export function ClaimsConfigPage({
                   type="button"
                   className="claims-saveBarBtn claims-saveBarBtn--proceed"
                   onClick={() => void handleSaveTemplate(true)}
-                  disabled={saving}
+                  disabled={saving || !activeTemplate.claimTypes.length}
                 >
                   <ChevronRight size={15} aria-hidden="true" />
                   <span>{saving ? "Saving…" : "Save & Proceed to Form Builder"}</span>
@@ -2389,14 +2459,11 @@ export function ClaimsConfigPage({
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        isLoading={deleting}
         onConfirm={() => void handleDeleteTemplate()}
-        title="Delete Claims Configuration"
-        message={
-          deleteTarget
-            ? `Delete "${deleteTarget.templateName}"? This action may not be available on the current backend.`
-            : ""
-        }
+        title={deleteTarget ? `Delete ${getConfigDisplayName(deleteTarget)}?` : "Delete configuration"}
+        message="It has no designations, so no employee uses it. Claims already submitted under it keep their rules. You can’t undo this."
         confirmLabel="Delete"
         variant="danger"
       />

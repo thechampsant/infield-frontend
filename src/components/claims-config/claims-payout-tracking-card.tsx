@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Banknote, ChevronDown, Lock } from "lucide-react";
-import type { Designation } from "@/lib/api";
+import { claimsConfigService, type Designation } from "@/lib/api";
 
 export interface ClaimsPayoutTrackingCardProps {
+  projectId: string;
   enabled: boolean;
   onEnabledChange: (enabled: boolean) => void;
   designations: Designation[];
@@ -29,13 +30,29 @@ const PAYOUT_PLATFORM_RULES = [
   },
 ] as const;
 
+function FinanceUsers({ projectId, designationId }: { projectId: string; designationId: string }) {
+  const [message, setMessage] = useState("Loading Finance users…");
+  useEffect(() => {
+    let current = true;
+    claimsConfigService.designationHolders(projectId, designationId).then(({ count, users }) => {
+      const names = users.map(user => user.name).filter(Boolean).join(", ");
+      if (current) setMessage(`${count} ${count === 1 ? "user" : "users"}${names ? " · " + names : ""}`);
+    }).catch(() => {
+      if (current) setMessage("Could not load users for this designation.");
+    });
+    return () => { current = false; };
+  }, [projectId, designationId]);
+  return <p role="status">{message}</p>;
+}
+
 export function ClaimsPayoutTrackingCard({
+  projectId,
   enabled = false,
   onEnabledChange,
   designations,
   financeDesignationId = "",
   onFinanceDesignationIdChange,
-  allowRejectValidated = true,
+  allowRejectValidated = false,
   onAllowRejectValidatedChange,
   defaultOpen = true,
 }: ClaimsPayoutTrackingCardProps) {
@@ -115,6 +132,9 @@ export function ClaimsPayoutTrackingCard({
                     mark Settled and reject after validation. Claims reach them after the last
                     manager level.
                   </p>
+                  {financeDesignationId && (
+                    <FinanceUsers key={projectId + financeDesignationId} projectId={projectId} designationId={financeDesignationId} />
+                  )}
                 </div>
                 <select
                   className="form-input claims-payout__select"

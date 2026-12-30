@@ -244,6 +244,9 @@ function AddClaimTypeModalBody({
               </div>
             </div>
 
+            {capType === "no-cap" && (
+              <p className="claims-alert claims-alert--warning">No per-entry cap. Any amount can be submitted for review.</p>
+            )}
             {capType === "fixed" ? (
               <div className="claims-modal-field">
                 <label className="claims-modal-label" htmlFor="add-claim-type-fixed-cap">
@@ -252,7 +255,7 @@ function AddClaimTypeModalBody({
                 <input
                   id="add-claim-type-fixed-cap"
                   type="number"
-                  min={1}
+                  min={0.01}
                   step="0.01"
                   className="claims-modal-input"
                   value={fixedCap}
@@ -290,7 +293,7 @@ function AddClaimTypeModalBody({
                     <input
                       id="add-claim-type-cond-default"
                       type="number"
-                      min={1}
+                      min={0.01}
                       step="0.01"
                       className="claims-modal-input"
                       value={conditionalDefaultCap}
@@ -329,7 +332,7 @@ function AddClaimTypeModalBody({
                       />
                       <input
                         type="number"
-                        min={1}
+                        min={0.01}
                         step="0.01"
                         className="claims-modal-input"
                         placeholder="500"

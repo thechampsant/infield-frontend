@@ -83,6 +83,7 @@ function readWithdrawalPolicy(value: unknown): ClaimWithdrawPolicy | undefined {
 
 interface SharedApproval extends Escalation {
   payoutTrackingEnabled?: boolean;
+  payoutAllowRejectValidated?: boolean;
   payoutFinanceDesignationId?: string | null;
   withdrawalPolicy?: ClaimWithdrawPolicy;
   approvalWorkflow?: ClaimApprovalWorkflow;
@@ -385,6 +386,7 @@ function normalizeClaimsConfig(
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
     ...readSettings(raw),
     payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
+    payoutAllowRejectValidated: booleanValue(raw.payoutAllowRejectValidated),
     payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
     withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
@@ -406,10 +408,10 @@ function normalizeClaimsTemplate(
   const claimTypesRaw = Array.isArray(raw.claimTypes) ? raw.claimTypes : [];
   const isTemplate = booleanValue(raw.isTemplate, true);
   const designationId = stringValue(raw.designationId);
-  const applicableDesignations = Array.isArray(raw.applicableDesignations)
-    ? raw.applicableDesignations.map((item) => stringValue(item)).filter(Boolean)
-    : designationId
-      ? [designationId]
+  const applicableDesignations = !isTemplate && designationId
+    ? [designationId]
+    : Array.isArray(raw.applicableDesignations)
+      ? raw.applicableDesignations.map((item) => stringValue(item)).filter(Boolean)
       : [];
   const id = stringValue(raw._id) || stringValue(raw.id) || `template_${fallback.projectId}`;
   const ownerId = isTemplate ? id : designationId || id;
@@ -426,6 +428,7 @@ function normalizeClaimsTemplate(
     isModuleEnabled: booleanValue(raw.isModuleEnabled),
     ...readSettings(raw),
     payoutTrackingEnabled: booleanValue(raw.payoutTrackingEnabled),
+    payoutAllowRejectValidated: booleanValue(raw.payoutAllowRejectValidated),
     payoutFinanceDesignationId: stringValue(raw.payoutFinanceDesignationId) || null,
     withdrawalPolicy: readWithdrawalPolicy(raw.withdrawalPolicy),
     approvalWorkflow: normalizeApprovalWorkflow(raw.approvalWorkflow),
@@ -498,8 +501,9 @@ function ensureMockConfig(input: SaveClaimsConfigInput): ClaimsConfigDocument {
     designationId: input.designationId,
     isModuleEnabled: Boolean(input.isModuleEnabled),
     ...readSettings({...input}),
-    payoutTrackingEnabled: input.payoutTrackingEnabled,
-    payoutFinanceDesignationId: input.payoutFinanceDesignationId,
+    payoutTrackingEnabled: input.payoutTrackingEnabled ?? existing?.payoutTrackingEnabled,
+    payoutAllowRejectValidated: input.payoutAllowRejectValidated ?? existing?.payoutAllowRejectValidated,
+    payoutFinanceDesignationId: input.payoutFinanceDesignationId === undefined ? existing?.payoutFinanceDesignationId : input.payoutFinanceDesignationId,
     withdrawalPolicy: input.withdrawalPolicy ?? existing?.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
     backdateConfig: input.backdateConfig,
@@ -528,6 +532,7 @@ function ensureMockTemplate(input: SharedApproval & {
     isModuleEnabled: Boolean(input.isModuleEnabled),
     ...readSettings({...input}),
     payoutTrackingEnabled: input.payoutTrackingEnabled,
+    payoutAllowRejectValidated: input.payoutAllowRejectValidated,
     payoutFinanceDesignationId: input.payoutFinanceDesignationId,
     withdrawalPolicy: input.withdrawalPolicy,
     approvalWorkflow: input.approvalWorkflow,
@@ -703,6 +708,9 @@ export const claimsConfigService = {
         applicableDesignations: template.applicableDesignations,
         isModuleEnabled: template.isModuleEnabled,
         ...readSettings({...template}),
+        payoutTrackingEnabled: template.payoutTrackingEnabled,
+        payoutFinanceDesignationId: template.payoutFinanceDesignationId,
+        payoutAllowRejectValidated: template.payoutAllowRejectValidated,
         withdrawalPolicy: template.withdrawalPolicy,
         approvalWorkflow: template.approvalWorkflow,
         backdateConfig: template.backdateConfig,
@@ -735,19 +743,35 @@ export const claimsConfigService = {
     return normalizeClaimsTemplate(raw, { projectId });
   },
 
+  async designationHolders(projectId: string, designationId: string) {
+    if (USE_MOCK_API) return { count: 0, users: [] };
+    const query = new URLSearchParams({ projectId, designationId });
+    return apiClient.get<{ count: number; users: { id: string; name: string }[] }>(
+      `${BASE}/finance-users?${query}`,
+    );
+  },
+
+  async resolveConfig(projectId: string, designationId: string) {
+    if (USE_MOCK_API) {
+      const configs = await this.listAllConfigs(projectId);
+      return configs.find(c => c.designationId === designationId)
+        ?? configs.find(c => c.applicableDesignations.includes(designationId)) ?? null;
+    }
+    const query = new URLSearchParams({ projectId, designationId });
+    const raw = await apiClient.get<unknown>(`${BASE}/resolve?${query}`);
+    return raw ? normalizeClaimsTemplate(raw, { projectId }) : null;
+  },
+
   async deleteTemplate(templateId: string): Promise<void> {
     if (USE_MOCK_API) {
       await delay();
+      if (mockTemplateStore.get(templateId)?.applicableDesignations.length) {
+        throw new ApiError(409, "CLAIMS_CONFIG_IN_USE", undefined, "Remove its designations first.");
+      }
       mockTemplateStore.delete(templateId);
       return;
     }
-
-    throw new ApiError(
-      501,
-      "NOT_IMPLEMENTED",
-      undefined,
-      "Template delete is not supported by the current claims-config API.",
-    );
+    await apiClient.delete<void>(`${BASE}/templates/${encodeURIComponent(templateId)}`);
   },
 
   async getConfig(projectId: string, designationId: string): Promise<ClaimsConfigDocument | null> {

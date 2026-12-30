@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Copy, MapPin, Plus, Trash2 } from "lucide-react";
 import {
+  claimsConfigService,
   designationService,
   formatApiError,
   visitConfigService,
@@ -234,7 +235,7 @@ function isPendingTab(tab: JourneyTabDocument): boolean {
   return tab.tabId.startsWith("pending_");
 }
 
-function validate(editor: EditorState): string[] {
+function validate(editor: EditorState, finance?: string): string[] {
   const errors: string[] = [];
   const isOd = editor.daySummaryMode === "od_visit";
   const approval = isOd ? editor.odApproval : editor;
@@ -308,7 +309,7 @@ function validate(editor: EditorState): string[] {
     }
     errors.push(...validateRejectionReasons(approval.rejectionReasons));
   }
-  if (!isOd && editor.rules) errors.push(...validateRules(editor.rules));
+  if (!isOd && editor.rules) errors.push(...validateRules(editor.rules, finance));
   if (editor.reimbursementEnabled && editor.claimDistanceCappingEnabled) {
     if (Number(editor.claimMaxDistanceKm) <= 0) {
       errors.push("Visit claim distance capping requires a positive maximum distance.");
@@ -350,6 +351,28 @@ export function VisitConfigPage({
   const [schemaFieldsByKey, setSchemaFieldsByKey] = useState<Record<string, UdfSchemaField[]>>({});
   const [landingStores, setLandingStores] = useState<{ pjp: StoreDetail[]; all: StoreDetail[] }>({ pjp: [], all: [] });
   const [storesLoading, setStoresLoading] = useState(false);
+
+  // Visits owns manager levels. The Finance step comes from each designation’s effective Claims configuration.
+  const [payout, setPayout] = useState<{ key: string; ids: string[]; failed?: boolean }>();
+  const payoutKey = view !== "list" && !isOdDaySummary && editor.approvalWorkflowEnabled && editor.designationIds.length
+    ? JSON.stringify([projectId, ...editor.designationIds]) : "";
+  useEffect(() => {
+    if (!payoutKey) return;
+    let current = true;
+    const [project, ...ids]: string[] = JSON.parse(payoutKey);
+    Promise.all(ids.map(id => claimsConfigService.resolveConfig(project, id))).then(configs => {
+      if (!current) return;
+      const financeIds = configs.map(c => c?.isModuleEnabled && c.payoutTrackingEnabled ? c.payoutFinanceDesignationId || "" : "");
+      setPayout({ key: payoutKey, ids: financeIds });
+    }).catch(() => {
+      if (current) setPayout({ key: payoutKey, ids: [], failed: true });
+    });
+    return () => { current = false; };
+  }, [payoutKey]);
+  const financeIds = payout?.key === payoutKey ? payout.ids : [];
+  const finance = financeIds.length && financeIds.every(Boolean)
+    ? [...new Set(financeIds.map(id => designations.find(d => d.id === id)?.name || "Finance designation"))].join(", ")
+    : undefined;
 
   const base = projectAdminBase(accountCode, projectCode);
   const activeConfig = configs.find((item) => item.designationId === activeDesignationId) ?? null;
@@ -670,7 +693,7 @@ export function VisitConfigPage({
   }
 
   async function saveConfig(draft: boolean, proceed = false) {
-    const validationErrors = validate(editor);
+    const validationErrors = validate(editor, finance);
     if (validationErrors.length) {
       setErrors(validationErrors);
       return;
@@ -970,7 +993,7 @@ export function VisitConfigPage({
   }
 
   async function publish() {
-    const validationErrors = validate(editor);
+    const validationErrors = validate(editor, finance);
     if (validationErrors.length) {
       setErrors(validationErrors);
       setView("config");
@@ -1251,7 +1274,7 @@ export function VisitConfigPage({
                       value={approval.maximumResubmissionAttempts}
                       onChange={(value) => updateApproval((current) => ({ ...current, maximumResubmissionAttempts: value }))}
                       disabled={saving}
-                      hint={isOdDaySummary ? "Applies to each OD date." : "Visit Day Claims have no resubmission time limit."}
+                      hint={isOdDaySummary ? "Applies to each OD date." : "The Claims date window applies to the visit date."}
                     />
                     {!isOdDaySummary && approval.approvalWorkflowEnabled && !editor.daySummaryEnabled && (
                       <div className="visit-legacy-note">
@@ -1276,7 +1299,10 @@ export function VisitConfigPage({
                             <small>Sends email to the current approver when the request is assigned to them.</small>
                           </span>
                         </label>
-                        {!isOdDaySummary && <ManagerEditor visit types={["Visit claims"]} value={editor.rules}
+                        {payoutKey && payout?.key !== payoutKey && <small>Checking Finance settings…</small>}
+                        {payoutKey && payout?.key === payoutKey && payout.failed && <small role="alert">Could not verify the Finance designation in Claims.</small>}
+                        {financeIds.some(Boolean) && !finance && <small>Only some selected designations use Finance. Direct routing to Finance requires payout tracking for all selected designations.</small>}
+                        {!isOdDaySummary && <ManagerEditor visit finance={finance} types={["Visit claims"]} value={editor.rules}
                           legacy={approval.approvalLevels.length > 0} locked={!activeDesignationId || editor.savedRules}
                           onEscalationOff={() => setToast({ type: "success", message: "Project Admin escalation off" })}
                           onChange={rules => setEditor(current => ({...current, rules}))}>
