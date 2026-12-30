@@ -474,3 +474,21 @@ describe("random attendance timing and selected employees", () => {
     expect([1, 12, 0, 13, 2.5].map(isValidHoursAfterCheckIn)).toEqual([true, true, false, false, false]);
   });
 });
+
+describe("missed check-out counts as Absent", () => {
+  it("is off for configurations saved without the setting", () => {
+    expect(docToForm({ workingHours: { isEnabled: false } } as AttendanceConfigDoc).missedCheckOutAbsent).toBe(false);
+  });
+
+  it("loads and saves the setting with working hours off", () => {
+    const form = docToForm({
+      workingHours: { isEnabled: false, markAbsentOnMissedCheckOut: true },
+    } as AttendanceConfigDoc);
+    expect(form.missedCheckOutAbsent).toBe(true);
+    expect(formToDto(form).workingHours).toMatchObject({
+      isEnabled: false,
+      enableSinglePunchLogic: false,
+      markAbsentOnMissedCheckOut: true,
+    });
+  });
+});

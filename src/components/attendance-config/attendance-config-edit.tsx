@@ -909,7 +909,10 @@ export function AttendanceConfigEdit({
               <SettingRow
                 label="Single punch = full day (no check-out)"
                 checked={form.singlePunchFullDay}
-                onChange={(v) => onChange("singlePunchFullDay", v)}
+                onChange={(v) => {
+                  onChange("singlePunchFullDay", v);
+                  if (v) onChange("missedCheckOutAbsent", false);
+                }}
               />
               <SettingRow
                 label="Maximum working hours timer limit"
@@ -918,6 +921,15 @@ export function AttendanceConfigEdit({
               />
             </>
           )}
+          <SettingRow
+            label="Missed check-out = Absent"
+            hint="A day with a check-in but no check-out is marked Absent overnight. Works even when working hours are off."
+            checked={form.missedCheckOutAbsent}
+            onChange={(v) => {
+              onChange("missedCheckOutAbsent", v);
+              if (v) onChange("singlePunchFullDay", false);
+            }}
+          />
         </div>
       </Section>
 
