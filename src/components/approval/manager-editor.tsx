@@ -299,6 +299,8 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
       {r.levels.map((l, i) => {
         const update = (delta: Partial<ManagerLevel>) =>
           patch({ levels: r.levels.map((item, j) => (i === j ? { ...item, ...delta } : item)) });
+        const canChooseSource = !visit && i === 1;
+        const uploaded = canChooseSource && l.approverSource === "APPROVER_MAPPING";
         const last = i === r.levels.length - 1;
         return (
           <div key={i} className={styles.step}>
@@ -314,7 +316,7 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
                 />
                 <span className={styles.badge}>Approves</span>
                 <small>
-                  Reportee Map · Manager {i + 1} · {l.timeLimitDays || "—"}{" "}
+                  {uploaded ? "Approver Mapping · L2 approver" : "Reportee Map · Manager " + (i + 1)} · {l.timeLimitDays || "—"}{" "}
                   {l.timeLimitDays === 1 ? "day" : "days"}
                   {l.timeoutAction && `, then ${outcomes[l.timeoutAction]}`}
                 </small>
@@ -333,14 +335,19 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
                 <div className={styles.grid}>
                   <label>
                     Approver
-                    <select aria-label={`Approver source for level ${i + 1}`}>
-                      <option>Reporting hierarchy (Reportee Map)</option>
+                    <select aria-label={`Approver source for level ${i + 1}`}
+                      value={uploaded ? "APPROVER_MAPPING" : "REPORTEE_MAP"}
+                      disabled={!canChooseSource}
+                      onChange={e => update({ approverSource: e.target.value === "APPROVER_MAPPING" ? "APPROVER_MAPPING" : "REPORTEE_MAP" })}>
+                      <option value="REPORTEE_MAP">Reporting hierarchy (Reportee Map)</option>
+                      {canChooseSource && <option value="APPROVER_MAPPING">Approver mapping (uploaded)</option>}
                     </select>
                   </label>
                   <label>
                     Role
                     <select
                       aria-label={`Role for level ${i + 1}`}
+                      disabled={uploaded}
                       value={l.approverType}
                       onChange={(e) =>
                         update({ approverType: e.target.value as ManagerLevel["approverType"] })
@@ -350,10 +357,10 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
                         Manager 1 · direct manager
                       </option>
                       <option value="MANAGER_2" disabled={i !== 1}>
-                        Manager 2 · manager’s manager
+                        {uploaded ? "L2 approver" : "Manager 2 · manager’s manager"}
                       </option>
                     </select>
-                    <small>Read from Uploaders › Reportee Map{i === 1 && " independently of L1"}</small>
+                    <small>Read from Uploaders › {uploaded ? "Approver Mapping" : "Reportee Map"}</small>
                   </label>
                 </div>
                 <div>
@@ -490,10 +497,12 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
       )}
       <div className={styles.notes}>
         <p>
-          <strong>Approvers</strong> L1 is Manager 1 (direct manager) and L2 is Manager 2
-          (the manager’s manager). Each is read independently from the employee’s Reportee Map row.
+          <strong>Approvers</strong> L1 is the direct manager from the Reportee Map.{" "}
+          {r.levels[1]?.approverSource === "APPROVER_MAPPING"
+            ? "L2 is the employee’s uploaded approver, even when L1 is missing. "
+            : "L2 is the direct manager’s manager. "}
           Inactive managers, self-mappings and an L2 who is also L1 count as missing.{" "}
-          {r.levels.length === 2 && r.levels[0].missingApproverAction === "SKIP" &&
+          {r.levels[1]?.approverSource === "APPROVER_MAPPING" && r.levels[0].missingApproverAction === "SKIP" &&
             "With no L1, the claim goes straight to a mapped L2. "}
           {!r.projectAdminEscalationEnabled && blocking(r) &&
             "If neither manager is mapped, the employee cannot submit."}
@@ -503,7 +512,7 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
         </p>
         {!visit && (
           <p>
-            <strong>Visit claims</strong> Set the same levels and rules in Visits › Claims. This configuration’s payout tracking and V5 Finance settings also apply to visit claims.
+            <strong>Visit claims</strong> Configure reporting levels separately in Visits › Claims. This configuration’s payout tracking and V5 Finance settings also apply to visit claims.
           </p>
         )}
       </div>

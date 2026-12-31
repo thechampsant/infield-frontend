@@ -1,5 +1,8 @@
 "use client";
 
+import { useOptionalAuth } from "@/lib/auth/auth-context";
+import { canManageApprovers } from "@/lib/api/approver-mapping-service";
+import { MappingCard } from "./approver-mapping/mapping-card";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLeaveModuleEnabled } from "@/hooks/use-leave-module-enabled";
@@ -15,14 +18,19 @@ export function UploadersTabBar({
 }) {
   const pathname = usePathname() ?? "/";
   const { projectId } = useProjectContext();
+  const allowed = canManageApprovers(useOptionalAuth()?.user);
   const leaveEnabled = useLeaveModuleEnabled(projectId);
   const tabs = uploadersTabs(accountCode, projectCode, {
     leaveEnabled: leaveEnabled === true,
   });
 
+  const mapping = tabs.find(tab => tab.href.endsWith("/approver-mapping"));
+  const showCard = allowed && projectId && mapping && /\/uploaders\/(designations|reportee-map)\/?$/.test(pathname);
+
   return (
+    <>
     <nav className="tab-bar" aria-label="Uploaders sections">
-      {tabs.map((tab) => (
+      {tabs.filter(tab => allowed || tab !== mapping).map((tab) => (
         <Link
           key={tab.href}
           href={tab.href}
@@ -32,5 +40,7 @@ export function UploadersTabBar({
         </Link>
       ))}
     </nav>
+    {showCard && <MappingCard key={projectId} projectId={projectId} href={mapping.href} />}
+    </>
   );
 }

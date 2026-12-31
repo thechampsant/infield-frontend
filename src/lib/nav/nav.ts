@@ -245,6 +245,7 @@ export function uploadersTabs(
     { label: "User-Store Map", href: `${base}/user-store-map` },
     { label: "PJP", href: `${base}/pjp` },
     { label: "Reportee Map", href: `${base}/reportee-map` },
+    { label: "Approver Mapping", href: `${base}/approver-mapping` },
     { label: "Product-Store Map", href: `${base}/product-store-map` },
     { label: "Target Master", href: `${base}/target-master` },
   ];

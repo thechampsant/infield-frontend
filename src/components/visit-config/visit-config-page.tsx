@@ -1306,7 +1306,7 @@ export function VisitConfigPage({
                           legacy={approval.approvalLevels.length > 0} locked={!activeDesignationId || editor.savedRules}
                           onEscalationOff={() => setToast({ type: "success", message: "Project Admin escalation off" })}
                           onChange={rules => setEditor(current => ({...current, rules}))}>
-                          <ManagerCoverage projectId={projectId} configuration="Visits › Claims"
+                          <ManagerCoverage visit projectId={projectId} configuration="Visits › Claims"
                             designations={editor.designationIds} rules={editor.rules} onNotify={setToast} />
                         </ManagerEditor>}
                         {(isOdDaySummary || !editor.rules) && <>

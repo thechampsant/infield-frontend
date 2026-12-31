@@ -218,7 +218,7 @@ describe("manager editor", () => {
 
   it("renders two rows, a block message and the fallback only where needed", () => {
     const value = disableAdmin(newRules()).next;
-    value.levels.push(newLevel(1));
+    value.levels.push({ ...newLevel(1), approverSource: "APPROVER_MAPPING" });
     value.levels[0].timeoutAction = "MOVE_TO_NEXT";
     value.levels[0].noNextLevelAction = "AUTO_REJECT";
     const html = renderToStaticMarkup(
