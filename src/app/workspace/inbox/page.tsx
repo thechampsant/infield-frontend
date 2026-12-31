@@ -1,9 +1,9 @@
-import { InboxView } from "@/components/inbox/inbox-view";
+import { WorkspaceInbox } from "@/components/inbox/workspace-inbox";
 
 export default function WorkspaceInboxPage() {
   return (
     <div className="stage">
-      <InboxView />
+      <WorkspaceInbox />
     </div>
   );
 }

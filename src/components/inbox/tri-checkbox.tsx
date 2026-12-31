@@ -9,10 +9,12 @@ export function TriCheckbox({
   state,
   onToggle,
   label,
+  className = "ibx-check",
 }: {
   state: CheckState;
   onToggle: () => void;
   label: string;
+  className?: string;
 }) {
   return (
     <button
@@ -21,7 +23,7 @@ export function TriCheckbox({
       aria-checked={state === "checked" ? true : state === "partial" ? "mixed" : false}
       aria-label={label}
       className={cn(
-        "ibx-check",
+        className,
         state === "checked" && "checked",
         state === "partial" && "partial",
       )}

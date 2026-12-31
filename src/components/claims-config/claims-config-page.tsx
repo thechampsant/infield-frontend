@@ -209,7 +209,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
   const configType: ConfigType = template.isTemplate ? "template" : "direct";
   const directDesignationId = template.designationId ?? template.applicableDesignations[0] ?? "";
   return {
-    rules: loadRules(template, template.approvalWorkflow?.levels.flatMap(level => readLevel({...level}) ?? []) ?? [], template.approvalWorkflow?.notifyApproverOnRoute),
+    rules: loadRules(template, template.approvalWorkflow?.levels.flatMap(level => readLevel({ ...level }, "claims") ?? []) ?? [], template.approvalWorkflow?.notifyApproverOnRoute),
     approvalEnabled: template.approvalWorkflow?.isEnabled,
     savedRules: Boolean(template.approvalWorkflow?.levels.some(level => level.approverType)),
     id: template.id,
@@ -230,7 +230,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
     withdrawPolicy: template.withdrawalPolicy ?? "NOT_ALLOWED",
     payoutTrackingEnabled: template.payoutTrackingEnabled ?? false,
     payoutFinanceDesignationId: template.payoutFinanceDesignationId ?? "",
-    payoutAllowRejectValidated: template.payoutAllowRejectValidated ?? false,
+    payoutAllowRejectValidated: template.payoutAllowRejectValidated === true,
     claimTypes:
       template.claimTypes.length > 0
         ? template.claimTypes.map((claimType) => ({

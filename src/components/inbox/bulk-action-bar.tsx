@@ -8,6 +8,7 @@ export function BulkActionBar({
   selectedCount,
   totalSelectable,
   onApprove,
+  approveLabel = "Approve Selected",
   onReject,
 }: {
   selectAllState: CheckState;
@@ -15,7 +16,8 @@ export function BulkActionBar({
   selectedCount: number;
   totalSelectable: number;
   onApprove: () => void;
-  onReject: () => void;
+  approveLabel?: string;
+  onReject?: () => void;
 }) {
   return (
     <div className="inbox-bulk-bar">
@@ -29,11 +31,11 @@ export function BulkActionBar({
       </span>
       <div className="inbox-bulk-spacer" />
       <button type="button" className="ibx-btn ibx-btn-primary" onClick={onApprove}>
-        Approve Selected
+        {approveLabel}
       </button>
-      <button type="button" className="ibx-btn ibx-btn-danger" onClick={onReject}>
+      {onReject && <button type="button" className="ibx-btn ibx-btn-danger" onClick={onReject}>
         Reject Selected
-      </button>
+      </button>}
     </div>
   );
 }

@@ -180,7 +180,12 @@ export function DeactivateUserModal({
                 const tone = resolveClaimTone(claim);
                 return (
                   <div key={claim.id} className="pa-deactivate-claim-row" role="listitem">
-                    <span className="pa-deactivate-claim-id">{claim.claimNumber || claim.id}</span>
+                    <span
+                      className="pa-deactivate-claim-id"
+                      title={claim.claimNumber || claim.id}
+                    >
+                      {claim.claimNumber || claim.id}
+                    </span>
                     <span className="pa-deactivate-claim-meta">
                       {claim.claimType}
                       {formatClaimAmount(claim.amount)}
@@ -215,7 +220,15 @@ export function DeactivateUserModal({
           </p>
 
           <div className="pa-deactivate-claims" role="list" aria-label="Waiting claims">
-            {waitingGroups.map((group) => (
+            {waitingGroups.map((group) => {
+              const waitingIdsText = group.claims
+                .map((claim) =>
+                  claim.note
+                    ? `${claim.claimNumber} (${claim.levelLabel}, ${claim.note})`
+                    : `${claim.claimNumber} (${claim.levelLabel})`,
+                )
+                .join(", ");
+              return (
               <div
                 key={`${group.destination}:${group.label}`}
                 className="pa-deactivate-waiting-row"
@@ -223,21 +236,16 @@ export function DeactivateUserModal({
               >
                 <span className="pa-deactivate-waiting-count">{group.count}</span>
                 <span className="pa-deactivate-waiting-dest">{group.label}</span>
-                <span className="pa-deactivate-waiting-ids">
-                  {group.claims
-                    .map((claim) =>
-                      claim.note
-                        ? `${claim.claimNumber} (${claim.levelLabel}, ${claim.note})`
-                        : `${claim.claimNumber} (${claim.levelLabel})`,
-                    )
-                    .join(", ")}
+                <span className="pa-deactivate-waiting-ids" title={waitingIdsText}>
+                  {waitingIdsText}
                 </span>
                 <span className={`pa-deactivate-pill pa-deactivate-pill--${group.statusTone}`}>
                   <span className="pa-deactivate-pill-dot" aria-hidden />
                   {group.statusLabel}
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {mappingWarning && (

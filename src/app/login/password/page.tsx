@@ -7,7 +7,7 @@ import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { BRAND_ASSETS } from "@/lib/brand/assets";
 import { useAuth } from "@/lib/auth/auth-context";
 import {
-  landingRouteForUser,
+  resolveWebLandingRoute,
   isWebPortalRestricted,
   WEB_ACCESS_RESTRICTED_MESSAGE,
 } from "@/lib/auth/role-routing";
@@ -41,7 +41,7 @@ export default function PasswordLoginPage() {
         await logout();
         return;
       }
-      router.replace(landingRouteForUser(user));
+      router.replace(await resolveWebLandingRoute(user));
     } catch (err) {
       setError(
         err instanceof Error

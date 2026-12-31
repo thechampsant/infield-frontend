@@ -320,7 +320,7 @@ function normalizeApprovalWorkflow(value: unknown): ClaimApprovalWorkflow | unde
         const autoAction = normalizeAutoAction(level.autoAction);
         return {
           order: numberValue(level.order) ?? index + 1,
-          ...readLevel(level),
+          ...readLevel(level, "claims"),
           designationId: stringValue(level.designationId) || undefined,
           mode: (stringValue(level.mode) || "Both") as ClaimApprovalMode,
           autoAction,
