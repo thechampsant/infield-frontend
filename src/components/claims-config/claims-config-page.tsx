@@ -200,7 +200,7 @@ function createEmptyTemplate(): EditorTemplate {
     withdrawPolicy: "NOT_ALLOWED",
     payoutTrackingEnabled: false,
     payoutFinanceDesignationId: "",
-    payoutAllowRejectValidated: true,
+    payoutAllowRejectValidated: false,
     claimTypes: [createEmptyClaimType()],
   };
 }
@@ -210,7 +210,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
   const configType: ConfigType = template.isTemplate ? "template" : "direct";
   const directDesignationId = template.designationId ?? template.applicableDesignations[0] ?? "";
   return {
-    rules: loadRules(template, template.approvalWorkflow?.levels.flatMap(level => readLevel({...level}) ?? []) ?? [], template.approvalWorkflow?.notifyApproverOnRoute),
+    rules: loadRules(template, template.approvalWorkflow?.levels.flatMap(level => readLevel({ ...level }, "claims") ?? []) ?? [], template.approvalWorkflow?.notifyApproverOnRoute),
     approvalEnabled: template.approvalWorkflow?.isEnabled,
     savedRules: Boolean(template.approvalWorkflow?.levels.some(level => level.approverType)),
     id: template.id,
@@ -231,7 +231,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
     withdrawPolicy: template.withdrawalPolicy ?? "NOT_ALLOWED",
     payoutTrackingEnabled: template.payoutTrackingEnabled ?? false,
     payoutFinanceDesignationId: template.payoutFinanceDesignationId ?? "",
-    payoutAllowRejectValidated: true,
+    payoutAllowRejectValidated: template.payoutAllowRejectValidated === true,
     claimTypes:
       template.claimTypes.length > 0
         ? template.claimTypes.map((claimType) => ({
@@ -912,13 +912,19 @@ export function ClaimsConfigPage({
       ? [...validateTemplate(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)]
       : [...validateDirectConfig(activeTemplate), ...validateClaimTypes(activeTemplate.claimTypes, activeTemplate.rules)];
     
-    const payout = (projectId === ORIENT_PROJECT_ID || localFinanceSettings) && (
-      activeTemplate.payoutTrackingEnabled !== savedEditorSnapshot.payoutTrackingEnabled ||
-      activeTemplate.payoutFinanceDesignationId !== savedEditorSnapshot.payoutFinanceDesignationId
-    ) ? {
+    const canEditPayout = projectId === ORIENT_PROJECT_ID || localFinanceSettings;
+    const payout = {
+      ...(canEditPayout && (
+        activeTemplate.payoutTrackingEnabled !== savedEditorSnapshot.payoutTrackingEnabled ||
+        activeTemplate.payoutFinanceDesignationId !== savedEditorSnapshot.payoutFinanceDesignationId
+      ) && {
         payoutTrackingEnabled: activeTemplate.payoutTrackingEnabled,
         payoutFinanceDesignationId: activeTemplate.payoutFinanceDesignationId || null,
-      } : {};
+      }),
+      ...(canEditPayout && activeTemplate.payoutAllowRejectValidated !== savedEditorSnapshot.payoutAllowRejectValidated && {
+        payoutAllowRejectValidated: activeTemplate.payoutAllowRejectValidated,
+      }),
+    };
     if (payout.payoutTrackingEnabled && !payout.payoutFinanceDesignationId) {
       errors.push("Select a V5 Finance designation for payout tracking.");
     }
@@ -2218,7 +2224,7 @@ export function ClaimsConfigPage({
                   onFinanceDesignationIdChange={(value) =>
                     updateTemplate("payoutFinanceDesignationId", value)
                   }
-                  allowRejectValidated={activeTemplate.payoutAllowRejectValidated !== false}
+                  allowRejectValidated={activeTemplate.payoutAllowRejectValidated}
                   onAllowRejectValidatedChange={(allow) =>
                     updateTemplate("payoutAllowRejectValidated", allow)
                   }

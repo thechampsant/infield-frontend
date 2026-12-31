@@ -247,7 +247,7 @@ export function ReportsShell({
           <ReportsTabObserver onTabChange={setListingTab} />
         </Suspense>
 
-        <ReportsHeader
+        {!claimReport && <ReportsHeader
           baseUrl={baseUrl}
           eyebrow={eyebrow}
           title={title}
@@ -270,11 +270,11 @@ export function ReportsShell({
               </Link>
             ) : null
           }
-        />
+        />}
 
         <div
-          className="min-h-0 flex-1 overflow-y-auto px-6 py-6"
-          style={BLUEPRINT_GRID_STYLE}
+          className={`min-h-0 flex-1 overflow-y-auto ${claimReport ? "bg-[#f3f6fa] px-4 py-6 sm:px-8 sm:py-8" : "px-6 py-6"}`}
+          style={claimReport ? undefined : BLUEPRINT_GRID_STYLE}
         >
           {children}
         </div>

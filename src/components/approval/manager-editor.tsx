@@ -286,6 +286,7 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
             );
           })}
         </div>
+        {!value && <small className={styles.warn}>Choose an action before saving.</small>}
       </div>
     );
   }
@@ -314,7 +315,8 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
                 <span className={styles.badge}>Approves</span>
                 <small>
                   Reportee Map · Manager {i + 1} · {l.timeLimitDays || "—"}{" "}
-                  {l.timeLimitDays === 1 ? "day" : "days"}, then {outcomes[l.timeoutAction]}
+                  {l.timeLimitDays === 1 ? "day" : "days"}
+                  {l.timeoutAction && `, then ${outcomes[l.timeoutAction]}`}
                 </small>
                 <button
                   type="button"
@@ -388,7 +390,9 @@ function ApprovalLevels({ value: r, onChange, finance, visit }: ManagerEditorPro
                   {actionButtons("Doesn’t act in time", ["MOVE_TO_NEXT", ...fallback], l.timeoutAction, (v) =>
                     update({
                       timeoutAction: v,
-                      noNextLevelAction: v === "MOVE_TO_NEXT" ? "AUTO_REJECT" : undefined,
+                      noNextLevelAction: v === "MOVE_TO_NEXT"
+                        ? l.noNextLevelAction ?? (l.timeoutAction ? "AUTO_REJECT" : undefined)
+                        : undefined,
                     }),
                   )}
                   {l.timeoutAction === "MOVE_TO_NEXT" &&
