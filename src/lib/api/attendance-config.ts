@@ -100,6 +100,7 @@ export interface WorkingHoursConfigDto {
   absentLogic: LogicThresholdDto;
   halfDayLogic: HalfDayLogicDto;
   enableSinglePunchLogic: boolean;
+  markAbsentOnMissedCheckOut?: boolean;
   enableTimerLimit?: boolean;
 }
 
@@ -369,6 +370,7 @@ export interface AttendanceConfigForm {
   halfDayMinHrs: number;
   halfDayMaxHrs: number;
   singlePunchFullDay: boolean;
+  missedCheckOutAbsent: boolean;
   nightCycleResetBufferMinutes: number;
   shiftManagementEnabled: boolean;
   shiftAssignmentMode: ShiftAssignmentMode;
@@ -536,6 +538,7 @@ export const DEFAULT_CONFIG_FORM: AttendanceConfigForm = {
   halfDayMinHrs: 4.5,
   halfDayMaxHrs: 9,
   singlePunchFullDay: false,
+  missedCheckOutAbsent: false,
   nightCycleResetBufferMinutes: 180,
   shiftManagementEnabled: false,
   shiftAssignmentMode: "USER_MASTER",
@@ -774,6 +777,7 @@ export function docToForm(doc: AttendanceConfigDoc | null): AttendanceConfigForm
     halfDayMinHrs: wh?.halfDayLogic?.minHours ?? DEFAULT_CONFIG_FORM.halfDayMinHrs,
     halfDayMaxHrs: wh?.halfDayLogic?.maxHours ?? DEFAULT_CONFIG_FORM.halfDayMaxHrs,
     singlePunchFullDay: Boolean(wh?.enableSinglePunchLogic),
+    missedCheckOutAbsent: Boolean(wh?.markAbsentOnMissedCheckOut),
     nightCycleResetBufferMinutes: doc.shiftManagement?.nightCycleResetBufferMinutes ?? 180,
     shiftManagementEnabled: Boolean(doc.shiftManagement?.isEnabled),
     shiftAssignmentMode: doc.shiftManagement?.assignmentMode ?? DEFAULT_CONFIG_FORM.shiftAssignmentMode,
@@ -974,6 +978,7 @@ export function formToDto(form: AttendanceConfigForm): AttendanceConfigDto {
         maxHours: form.halfDayMaxHrs,
       },
       enableSinglePunchLogic: form.singlePunchFullDay,
+      markAbsentOnMissedCheckOut: form.missedCheckOutAbsent,
       enableTimerLimit: form.maxWorkingHoursTimerLimitEnabled,
     },
     isAutoCheckOutEnabled: form.autoCheckoutEnabled,
