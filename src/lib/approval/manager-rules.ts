@@ -3,6 +3,7 @@ type Fallback = "PROJECT_ADMIN" | "AUTO_APPROVE" | "AUTO_REJECT";
 export interface ManagerLevel {
   name: string;
   approverType: Manager;
+  approverSource?: "REPORTEE_MAP" | "APPROVER_MAPPING";
   mode: "App" | "Web" | "Both";
   timeLimitDays: number;
   timeoutAction?: Fallback | "MOVE_TO_NEXT";
@@ -71,6 +72,9 @@ export function readLevel(raw: Record<string, unknown>, module?: "claims"): Mana
   return {
     name: String(raw.name ?? raw.label ?? ""),
     approverType,
+    ...(module === "claims" && approverType === "MANAGER_2" &&
+      (raw.approverSource === "APPROVER_MAPPING" || raw.approverSource === "REPORTEE_MAP") &&
+      { approverSource: raw.approverSource }),
     mode: mode === "Web" || mode === "App" ? mode : "Both",
     timeLimitDays: Number(raw.timeLimitDays),
     timeoutAction,
@@ -149,6 +153,8 @@ export function validateRules(r: Rules, finance?: string) {
     else if (name.length > 100) errors.push(prefix + " needs a name of 100 characters or fewer.");
     else if (names.has(name.toLowerCase())) errors.push(`Two levels are called “${name}”.`);
     names.add(name.toLowerCase());
+    if (l.approverSource === "APPROVER_MAPPING" && (i !== 1 || l.approverType !== "MANAGER_2"))
+      errors.push("Uploaded approvers are available only at level 2.");
     if (!duplicateManager && l.approverType !== "MANAGER_" + (i + 1))
       errors.push(prefix + " must use Manager " + (i + 1) + ".");
     if (!Number.isInteger(l.timeLimitDays) || l.timeLimitDays < 1 || l.timeLimitDays > 30)

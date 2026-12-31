@@ -18,6 +18,7 @@ export type UploadAuditKind =
   | "user-store-map"
   | "pjp"
   | "reportee-map"
+  | "approver-mapping"
   | "product-store-map"
   | "target-master"
   | "focus-target"
@@ -58,6 +59,7 @@ export const UPLOAD_AUDIT_KIND_LABELS: Record<string, string> = {
   "user-store-map": "User-Store Map",
   pjp: "PJP",
   "reportee-map": "Reportee Map",
+  "approver-mapping": "Approver Mapping",
   "product-store-map": "Product-Store Map",
   "target-master": "Target Master",
   "focus-target": "Focus Target",

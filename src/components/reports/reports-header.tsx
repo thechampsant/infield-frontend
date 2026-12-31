@@ -170,14 +170,6 @@ export function ReportsHeader({
             </Link>
           )}
 
-          {customEnabled && (
-            <Link href={`${baseUrl}/custom`} className={`inline-flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs transition whitespace-nowrap ${activeTab === "custom" ? "border-[#1e5fa8] font-bold text-[#1e5fa8]" : "border-transparent font-semibold text-[#3a5272] hover:text-[#1e5fa8]"}`}>
-              <FileText className="h-3.5 w-3.5" />
-              <span>Custom Reports</span>
-              <span className={"rounded-full px-2 py-0.5 text-[10px] font-bold " + (activeTab === "custom" ? "bg-[#dbeafe] text-[#1e5fa8]" : "bg-[#f0f4f8] text-[#3a5272]")}>1</span>
-            </Link>
-          )}
-
           {(activeTab === "view" || activeTab === "edit") && activeReportLabel && (
             <span className="inline-flex items-center gap-1.5 border-b-2 border-[#1e5fa8] px-3.5 py-2.5 text-xs font-bold text-[#1e5fa8] whitespace-nowrap">
               {activeTab === "edit" ? (

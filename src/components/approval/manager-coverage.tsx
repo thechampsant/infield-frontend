@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { approverMappingService } from "@/lib/api/approver-mapping-service";
 import { projectUsersService } from "@/lib/api/project-users-service";
 import { downloadCoverage } from "@/lib/approval/coverage-workbook";
 import type { Rules } from "@/lib/approval/manager-rules";
@@ -16,12 +17,13 @@ export function coverage(
   users: Person[],
   designations: string[],
   configuration: string,
+  source: "VISIT" | "REPORTEE_MAP" | ReadonlyMap<string, string> = "VISIT",
 ) {
   const selected = new Set(designations);
   const active = new Map(
     users.filter((u) => u.status === "active" && u.backendId).map((u) => [u.backendId, u]),
   );
-  // L1 is stored on the direct manager. L2 is stored on the employee, even without L1.
+  // Claims follow two reporting links unless an independent uploaded L2 is selected.
   const direct = new Map<string, Person | null>();
   for (const manager of active.values()) {
     for (const id of new Set(manager.reporteeIds)) {
@@ -32,7 +34,9 @@ export function coverage(
     .filter((u) => u.designationId && selected.has(u.designationId))
     .map((u) => {
       const first = direct.get(u.backendId);
-      const second = u.manager2Id ? active.get(u.manager2Id) : undefined;
+      const secondId = source === "VISIT" ? u.manager2Id :
+        source === "REPORTEE_MAP" ? first && direct.get(first.backendId)?.backendId : source.get(u.backendId);
+      const second = secondId ? active.get(secondId) : undefined;
       const l2 = second !== u && second !== first ? second : undefined;
       return [
         u.name,
@@ -71,6 +75,7 @@ interface CoverageProps {
   configuration: string;
   designations: string[];
   rules?: Rules;
+  visit?: boolean;
   onNotify: (toast: ToastState) => void;
 }
 
@@ -80,9 +85,9 @@ export function ManagerCoverage(props: CoverageProps) {
     <section className={styles.coverageBox} aria-label="Approver coverage">
       <strong>Approver coverage</strong>
       {!props.projectId || !props.designations.some(Boolean) ? (
-        <p>Select a designation to check its active employees against the Reportee Map.</p>
+        <p>Select a designation to check its active employees against the selected approval sources.</p>
       ) : (
-        <CoverageView key={props.projectId + ":" + revision} {...props}
+        <CoverageView key={[props.projectId, props.rules?.levels[1]?.approverSource, revision].join(":")} {...props}
           refresh={() => setRevision(value => value + 1)} />
       )}
     </section>
@@ -90,26 +95,30 @@ export function ManagerCoverage(props: CoverageProps) {
 }
 
 function CoverageView({
-  projectId, configuration, designations, rules, onNotify, refresh,
+  projectId, configuration, designations, rules, visit, onNotify, refresh,
 }: CoverageProps & { refresh: () => void }) {
-  const [users, setUsers] = useState<Users | null>();
+  const uploaded = !visit && rules?.levels[1]?.approverSource === "APPROVER_MAPPING";
+  const [data, setData] = useState<{ users: Users; mappings?: Map<string, string> } | null>();
   const [exporting, setExporting] = useState(false);
   useEffect(() => {
-    let cancelled = false;
-    projectUsersService.listAllByProject(projectId).then(
-      result => { if (!cancelled) setUsers(result); },
-      () => { if (!cancelled) setUsers(null); },
+    const controller = new AbortController();
+    Promise.all([
+      projectUsersService.listAllByProject(projectId),
+      uploaded ? approverMappingService.uploadedL2(projectId, controller.signal) : undefined,
+    ]).then(
+      ([users, mappings]) => { if (!controller.signal.aborted) setData({ users, mappings }); },
+      () => { if (!controller.signal.aborted) setData(null); },
     );
-    return () => { cancelled = true; };
-  }, [projectId]);
+    return () => controller.abort();
+  }, [projectId, uploaded]);
 
-  const rows = useMemo(() => coverage(users ?? [], designations, configuration),
-    [users, designations, configuration]);
+  const rows = useMemo(() => coverage(data?.users ?? [], designations, configuration,
+    data?.mappings ?? (visit ? "VISIT" : "REPORTEE_MAP")), [data, designations, configuration, visit]);
   const { counts, gaps, blocked } = useMemo(() => summarizeCoverage(rows, rules), [rows, rules]);
-  if (users === undefined) return <p role="status">Checking the Reportee Map…</p>;
-  if (!users) return (
+  if (data === undefined) return <p role="status">Checking approver coverage…</p>;
+  if (!data) return (
     <div role="alert">
-      <p>Could not load the full Reportee Map.</p>
+      <p>Could not load approver coverage.</p>
       <button type="button" onClick={refresh}>Try again</button>
     </div>
   );
@@ -128,6 +137,7 @@ function CoverageView({
   return (
     <>
 
+      {uploaded && <p>L1 from Reportee Map · L2 from Approver Mapping</p>}
       <dl className={styles.coverage} aria-live="polite">
         {categories.map((category, index) => (
           <div key={category}>
