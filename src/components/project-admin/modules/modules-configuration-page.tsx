@@ -16,7 +16,10 @@ import {
   salesConfigModuleKey,
   salesConfigService,
 } from "@/lib/api/sales-config-service";
-import { stockConfigService } from "@/lib/api/stock-config-service";
+import {
+  stockConfigModuleKey,
+  stockConfigService,
+} from "@/lib/api/stock-config-service";
 import {
   storeProfileConfigModuleKey,
   storeProfileConfigService,
@@ -69,7 +72,9 @@ export function ModulesConfigurationPage() {
       const hasActiveSalesConfig = salesConfigs.some((config) =>
         activeKeys.has(salesConfigModuleKey(config.id)),
       );
-      const hasActiveStockConfig = stockConfigs.some((config) => config.isActive);
+      const hasActiveStockConfig = stockConfigs.some((config) =>
+        activeKeys.has(stockConfigModuleKey(config.id)),
+      );
       const hasActiveTargetConfig = targetConfigs.some((config) =>
         activeKeys.has(targetVsAchievementConfigModuleKey(config.id)),
       );
