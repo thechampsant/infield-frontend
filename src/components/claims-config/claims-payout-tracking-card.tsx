@@ -35,7 +35,7 @@ export function ClaimsPayoutTrackingCard({
   designations,
   financeDesignationId = "",
   onFinanceDesignationIdChange,
-  allowRejectValidated = true,
+  allowRejectValidated = false,
   onAllowRejectValidatedChange,
   defaultOpen = true,
 }: ClaimsPayoutTrackingCardProps) {

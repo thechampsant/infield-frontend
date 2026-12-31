@@ -200,7 +200,7 @@ function createEmptyTemplate(): EditorTemplate {
     withdrawPolicy: "NOT_ALLOWED",
     payoutTrackingEnabled: false,
     payoutFinanceDesignationId: "",
-    payoutAllowRejectValidated: true,
+    payoutAllowRejectValidated: false,
     claimTypes: [createEmptyClaimType()],
   };
 }
@@ -231,7 +231,7 @@ export function toEditorTemplate(template: ClaimsTemplateDocument | null): Edito
     withdrawPolicy: template.withdrawalPolicy ?? "NOT_ALLOWED",
     payoutTrackingEnabled: template.payoutTrackingEnabled ?? false,
     payoutFinanceDesignationId: template.payoutFinanceDesignationId ?? "",
-    payoutAllowRejectValidated: template.payoutAllowRejectValidated !== false,
+    payoutAllowRejectValidated: template.payoutAllowRejectValidated === true,
     claimTypes:
       template.claimTypes.length > 0
         ? template.claimTypes.map((claimType) => ({
@@ -2224,7 +2224,7 @@ export function ClaimsConfigPage({
                   onFinanceDesignationIdChange={(value) =>
                     updateTemplate("payoutFinanceDesignationId", value)
                   }
-                  allowRejectValidated={activeTemplate.payoutAllowRejectValidated !== false}
+                  allowRejectValidated={activeTemplate.payoutAllowRejectValidated}
                   onAllowRejectValidatedChange={(allow) =>
                     updateTemplate("payoutAllowRejectValidated", allow)
                   }

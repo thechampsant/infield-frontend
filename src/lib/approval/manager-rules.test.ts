@@ -269,7 +269,7 @@ describe("manager editor", () => {
       expect(template.withdrawPolicy).toBe(withdrawalPolicy);
       expect(config.withdrawPolicy).toBe(withdrawalPolicy);
       expect(legacy.withdrawPolicy).toBe("NOT_ALLOWED");
-      expect(legacy.payoutAllowRejectValidated).toBe(true);
+      expect(legacy.payoutAllowRejectValidated).toBe(false);
       expect(claimsApprovalPayload({ ...legacy, withdrawPolicy: withdrawalPolicy })).toEqual({ withdrawalPolicy });
     },
   );
